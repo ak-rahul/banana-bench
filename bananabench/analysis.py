@@ -617,7 +617,7 @@ def statistical_comparison(
 
     # Ranks per function (1 = best; ties get the average rank, as in Demšar).
     ranks = np.vstack([_scipy_stats.rankdata(row) for row in data])
-    average_ranks = dict(zip(names, ranks.mean(axis=0).tolist()))
+    average_ranks = dict(zip(names, ranks.mean(axis=0).tolist(), strict=True))
 
     friedman = None
     critical_difference = None
@@ -661,7 +661,7 @@ def statistical_comparison(
         pairwise.append(
             {"a": names[i], "b": names[j], "statistic": stat, "p_value": p, "better": better}
         )
-    for entry, adjusted in zip(pairwise, _holm(raw_p)):
+    for entry, adjusted in zip(pairwise, _holm(raw_p), strict=True):
         entry["p_holm"] = float(adjusted)
         entry["significant"] = bool(adjusted < alpha)
 

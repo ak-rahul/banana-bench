@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import importlib.util
 import warnings
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -33,7 +33,8 @@ MATPLOTLIB_AVAILABLE = importlib.util.find_spec("matplotlib") is not None
 if not MATPLOTLIB_AVAILABLE:
     warnings.warn(
         "matplotlib not installed. Visualization features will not be available. "
-        "Install with: pip install matplotlib"
+        "Install with: pip install matplotlib",
+        stacklevel=2,
     )
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -610,7 +611,7 @@ def plot_algorithm_comparison(
     x = np.arange(len(functions))
     width = 0.8 / len(algorithms)
 
-    for i, (alg, alg_data) in enumerate(zip(algorithms, data)):
+    for i, (alg, alg_data) in enumerate(zip(algorithms, data, strict=True)):
         offset = (i - len(algorithms) / 2 + 0.5) * width
         ax.bar(x + offset, alg_data, width, label=alg, alpha=0.8)
 
@@ -729,7 +730,7 @@ def plot_benchmark_summary(
     return fig
 
 
-def save_plot(fig, filepath, formats=["png"], dpi=300):
+def save_plot(fig, filepath, formats=("png",), dpi=300):
     """
     Save plot in multiple formats.
 
@@ -739,7 +740,7 @@ def save_plot(fig, filepath, formats=["png"], dpi=300):
         Figure to save
     filepath : str
         Base file path (without extension)
-    formats : list of str, default=['png']
+    formats : sequence of str, default=('png',)
         File formats to save
     dpi : int, default=300
         DPI for raster formats
@@ -878,9 +879,9 @@ def plot_search_heatmap(
 
 def batch_plot_functions(
     function_names: List[str],
-    plot_types: List[str] = ["2d", "3d"],
+    plot_types: Sequence[str] = ("2d", "3d"),
     output_dir: str = "plots",
-    formats: List[str] = ["png"],
+    formats: Sequence[str] = ("png",),
     **plot_kwargs,
 ) -> Dict[str, List[str]]:
     """
@@ -890,11 +891,11 @@ def batch_plot_functions(
     ----------
     function_names : list of str
         List of function names to plot
-    plot_types : list of str, default=['2d', '3d']
+    plot_types : sequence of str, default=('2d', '3d')
         Types of plots to generate
     output_dir : str, default='plots'
         Output directory for plots
-    formats : list of str, default=['png']
+    formats : sequence of str, default=('png',)
         File formats to save
     **plot_kwargs
         Additional arguments passed to plotting functions
@@ -913,8 +914,8 @@ def batch_plot_functions(
     saved_files = {}
 
     print(f"Generating plots for {len(function_names)} functions...")
-    print(f"Plot types: {plot_types}")
-    print(f"Formats: {formats}")
+    print(f"Plot types: {list(plot_types)}")
+    print(f"Formats: {list(formats)}")
     print(f"Output directory: {output_dir}")
     print("-" * 60)
 

@@ -525,18 +525,18 @@ def evaluate_function_batch(func_name, input_file, n_jobs=1, suite="scalar", n_o
                 from joblib import Parallel, delayed
 
                 outputs = Parallel(n_jobs=n_jobs)(delayed(_run)(x) for x in inputs)
-                results = [{"input": x, "result": y} for x, y in zip(inputs, outputs)]
+                results = [{"input": x, "result": y} for x, y in zip(inputs, outputs, strict=True)]
             except ImportError:
                 print(
                     "Warning: joblib not installed. Falling back to serial execution.",
                     file=sys.stderr,
                 )
                 outputs = [_run(x) for x in inputs]
-                results = [{"input": x, "result": y} for x, y in zip(inputs, outputs)]
+                results = [{"input": x, "result": y} for x, y in zip(inputs, outputs, strict=True)]
         else:
             # Serial execution
             outputs = [_run(x) for x in inputs]
-            results = [{"input": x, "result": y} for x, y in zip(inputs, outputs)]
+            results = [{"input": x, "result": y} for x, y in zip(inputs, outputs, strict=True)]
 
     except FileNotFoundError:
         print(f"Error: Input file '{input_file}' not found.", file=sys.stderr)
