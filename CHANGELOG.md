@@ -206,6 +206,33 @@ functionality from that history carries forward unchanged.
   so any `error` recorded against the old minimum of 30 was off by 30. A new
   test samples every function's domain, including the box corners, and fails
   if any point undercuts its documented minimum. It's what found these two.
+- 18 documented minima didn't match the function's own value at its
+  documented minimizer. Most were rounded, but several by enough to mis-score
+  a solver that reached the true optimum: `schwefel2_26` by 1.3e-4,
+  `michalewicz` by 1.5e-4, `mccormick` by 7.7e-5 (its often-quoted −1.9133 is
+  a mis-rounding of −1.9132230), and `eggholder` by 3.7e-5. Each value was
+  polished from its documented minimizer, which the polishing confirmed in
+  every case. `michalewicz` (n = 10: −9.6601517) and `eggholder` (−959.6406627)
+  match the certified global minima of Vanaret, Gotteland, Durand & Alliot
+  (arXiv:2003.09867). `michalewicz` now has its certified minimizer as
+  `optimal_point` instead of none. The test that checks `f(optimal_point)`
+  against `known_minimum` now uses 1e-9 relative instead of 1e-4 absolute,
+  which is what let the values drift. It also reads the multi-minimum points
+  from the metadata instead of keeping its own stale copies. The affected
+  functions are `branin`, `branin2`, `camel6`, `chichinadze`, `eggholder`,
+  `hartman3`, `hartman6`, `hosaki`, `mccormick`, `michalewicz`, `paviani`,
+  `schwefel2_26`, `shekel2`, `shekel4_5`, `shekel4_7`, `shekel4_10`, `shubert`
+  and `zettl`. Their `error` values change by at most 1.5e-4.
+- Docstring corrections:
+  - `schwefel2_26` gave −12569.5 "for n = 3", which is the n = 30 value; the
+    minimum is −418.9828872724·n.
+  - `branin` listed its third minimizer as (9.425, 2.425) instead of
+    (3π, 2.475).
+  - `chichinadze` stated −43.3159, a value the implemented formula doesn't
+    give at that point.
+  - `eggholder`'s domain excluded the bound x₁ = 512 on which its minimum lies.
+- `michalewicz` was tagged `non-separable`. It's a sum of one-variable terms,
+  so it's separable, and `query_functions(separable=True)` now returns it.
 - `save_results(format="json")` wrote `NaN` and `Infinity` for non-finite
   values, which aren't valid JSON, so strict parsers (JavaScript, `jq`, most
   other languages) rejected the whole file. They're now written as `null`.

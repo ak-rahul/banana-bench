@@ -27,29 +27,27 @@ from bananabench import (
 )
 from bananabench.metadata import get_all_functions, get_bounds
 
-# Functions whose true minimum is achieved at more than one point. Each is
-# tested separately against every one of its listed optima.
+# Functions whose true minimum is achieved at more than one point. Each is tested
+# against every optimum its metadata lists, read from the metadata itself so the two
+# can't drift apart (a stale copy here once kept branin's third point at 9.42478).
 _MULTI_MINIMA_POINTS = {
-    "branin": [(-np.pi, 12.275), (np.pi, 2.275), (9.42478, 2.475)],
-    "camel6": [(0.08983, -0.7126), (-0.08983, 0.7126)],
-    "trecanni": [(0.0, 0.0), (-2.0, 0.0)],
+    name: BENCHMARK_SUITE[name]["optimal_point"] for name in ("branin", "camel6", "trecanni")
 }
 
 # Functions with no single known optimal_point recorded (approximate/complex
 # optima from the literature) — covered only by the weaker sanity checks
 # below, not an exact known-minimum assertion.
-_NO_KNOWN_POINT = {"michalewicz", "langerman", "stretched_v", "watson", "xor", "lennard_jones"}
+_NO_KNOWN_POINT = {"langerman", "stretched_v", "watson", "xor", "lennard_jones"}
 
 _SINGLE_POINT_FUNCTIONS = sorted(set(BENCHMARK_SUITE) - set(_MULTI_MINIMA_POINTS) - _NO_KNOWN_POINT)
 
-# A handful of known_minimum values are literature-rounded approximations
-# rather than exact closed forms; give those a looser tolerance.
-_LOOSE_TOLERANCE = {
-    "mccormick": 1e-3,
-    "eggholder": 1e-3,
-    "gear": 1e-6,
-    "schwefel2_26": 1e-3,
-}
+
+def _minimum_tolerance(known_minimum):
+    """f(optimal_point) must match known_minimum to ~1e-9 relative. It used to be 1e-4
+    absolute (1e-3 for a few functions), which let 20 documented minima drift by up to
+    1.3e-4 from the function's own value at its documented minimizer, enough to mis-rank a
+    solver that reached the true optimum."""
+    return 1e-9 * max(1.0, abs(known_minimum))
 
 
 def _optimal_point_array(info):
@@ -78,7 +76,7 @@ class TestGlobalMinima:
     def test_known_minimum_at_optimal_point(self, name):
         info = BENCHMARK_SUITE[name]
         x = _optimal_point_array(info)
-        tol = _LOOSE_TOLERANCE.get(name, 1e-4)
+        tol = _minimum_tolerance(info["known_minimum"])
         assert info["function"](x) == pytest.approx(info["known_minimum"], abs=tol)
 
     @pytest.mark.parametrize(
@@ -88,7 +86,9 @@ class TestGlobalMinima:
     def test_known_minimum_at_each_multiple_optimum(self, name, point):
         info = BENCHMARK_SUITE[name]
         result = info["function"](np.array(point))
-        assert result == pytest.approx(info["known_minimum"], abs=1e-3)
+        assert result == pytest.approx(
+            info["known_minimum"], abs=_minimum_tolerance(info["known_minimum"])
+        )
 
     def test_holzman1_finite_and_nonnegative_in_domain(self):
         """holzman1 is a sum of squares (Moré, Garbow & Hillstrom 1981, problem 11): it must

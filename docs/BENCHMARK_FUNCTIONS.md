@@ -35,7 +35,7 @@ Total functions: 74
 | [himmelblau](#himmelblau) | 2D | [-6, 6]^n | 0 |
 | [holzman1](#holzman1) | 3D | Varies | 0 |
 | [holzman2](#holzman2) | 3D | [-10, 10]^n | 0 |
-| [hosaki](#hosaki) | 2D | Varies | -2.3458 |
+| [hosaki](#hosaki) | 2D | Varies | -2.34581 |
 | [hyperellipsoid](#hyperellipsoid) | 10D | [-10, 10]^n | 0 |
 | [katsuura](#katsuura) | 10D | [-1000, 1000]^n | 1 |
 | [kowalik](#kowalik) | 4D | [-5, 5]^n | 0.000307486 |
@@ -45,8 +45,8 @@ Total functions: 74
 | [levy](#levy) | 10D | [-10, 10]^n | 0 |
 | [matyas](#matyas) | 2D | [-10, 10]^n | 0 |
 | [maxmod](#maxmod) | 10D | [-10, 10]^n | 0 |
-| [mccormick](#mccormick) | 2D | Varies | -1.9133 |
-| [michalewicz](#michalewicz) | 10D | [0, 3.14159]^n | -9.66 |
+| [mccormick](#mccormick) | 2D | Varies | -1.91322 |
+| [michalewicz](#michalewicz) | 10D | [0, 3.14159]^n | -9.66015 |
 | [multimod](#multimod) | 10D | [-10, 10]^n | 0 |
 | [neumaier_perm](#neumaier_perm) | 4D | [-4, 4]^n | 0 |
 | [neumaier_perm0](#neumaier_perm0) | 4D | [-1, 1]^n | 0 |
@@ -82,7 +82,7 @@ Total functions: 74
 | [trefethen4](#trefethen4) | 2D | Varies | -3.30687 |
 | [watson](#watson) | 6D | [-10, 10]^n | 0.002288 |
 | [xor](#xor) | 9D | [-1, 1]^n | 0 |
-| [zettl](#zettl) | 2D | [-10, 10]^n | -0.003791 |
+| [zettl](#zettl) | 2D | [-10, 10]^n | -0.00379124 |
 | [zimmerman](#zimmerman) | 2D | [0, 100]^n | 0 |
 
 ## Detailed Descriptions
@@ -247,7 +247,7 @@ print(f'result: {result}')
 Branin function.
 Domain: x0 ∈ [-5, 10], x1 ∈ [0, 15].
 Dimension: 2.
-Global minima: f ≈ 0.3979 at x ≈ (-3.142,12.275), (3.142,2.275), (9.425,2.425).
+Global minima: f = 5/(4π) ≈ 0.3978873577 at x = (-π, 12.275), (π, 2.275), (3π, 2.475).
 
 #### Code Example
 ```python
@@ -266,13 +266,13 @@ print(f'result: {result}')
 
 **Default Dimension:** 2
 **Known Minimum:** 0
-**Optimal Point:** `x = [0.402357, 0.287408]`
+**Optimal Point:** `x = [0.402537, 0.287408]`
 
 #### Description
 Modified Branin (Test function 2).
 Domain: |x_i| ≤ 10.
 Dimension: 2.
-Global minimum: f(0.402357,0.287408) = 0 at x ≈ (0.402357, 0.287408).
+Global minimum: f = 0 at x ≈ (0.40253696, 0.28740762).
 
 #### Code Example
 ```python
@@ -316,13 +316,14 @@ print(f'result: {result}')
 
 **Default Dimension:** 2
 **Known Minimum:** -1.03163
-**Optimal Point:** `x = [(0.08983, -0.7126), (-0.08983, 0.7126)]`
+**Optimal Point:** `x = [(0.089842, -0.712656), (-0.089842, 0.712656)]`
 
 #### Description
 Six-hump camel function.
 Domain: |x_i| < 5.
 Dimension: 2.
-Global minimum: f ≈ -1.0316 at x ≈ (0.08983,-0.7126) and (-0.08983,0.7126).
+Global minimum: f ≈ -1.0316284535 at x ≈ (0.08984201, -0.71265640) and
+(-0.08984201, 0.71265640).
 
 #### Code Example
 ```python
@@ -347,7 +348,8 @@ print(f'result: {result}')
 Chichinadze function.
 Domain: x0 ∈ [-30, 30], x1 ∈ [-10, 10].
 Dimension: 2.
-Global minimum: f ≈ -43.3159 at x ≈ (5.90133, 0.5).
+Global minimum: f ≈ -43.8686484766 at x ≈ (5.90132853, 0.5) for the formula above. Some
+sources quote -43.3159 for the same point, which this formula doesn't give.
 
 #### Code Example
 ```python
@@ -444,9 +446,14 @@ print(f'result: {result}')
 **Optimal Point:** `x = [512, 404.232]`
 
 #### Description
-Egg holder function.
-Domain: |x_i| < 512.
+Egg holder function (chained n-dimensional form).
+Domain: |x_i| ≤ 512 (the 2-D minimum lies on the bound x_1 = 512).
 Dimension: n (usually 2).
+Global minimum (certified to 1e-6): -959.6406627 at x ≈ (512, 404.231805) for n = 2;
+-3719.7248363 for n = 5 and -8291.2400675 for n = 10.
+
+Reference: Vanaret, Gotteland, Durand & Alliot, "Certified Global Minima for a Benchmark of
+Difficult Optimization Problems", arXiv:2003.09867, Table 6.
 
 #### Code Example
 ```python
@@ -596,7 +603,7 @@ print(f'result: {result}')
 Hartman function (3-dimensional).
 Domain: 0 ≤ x_i ≤ 1.
 Dimension: 3 (fixed by the coefficient tables below).
-Global minimum: ≈-3.862782 at x ≈ (0.114614, 0.555649, 0.852547).
+Global minimum: ≈ -3.8627821478 at x ≈ (0.114614, 0.555649, 0.852547).
 
 #### Code Example
 ```python
@@ -615,13 +622,14 @@ print(f'result: {result}')
 
 **Default Dimension:** 6
 **Known Minimum:** -3.32237
-**Optimal Point:** `x = [0.20169, 0.150011, 0.476874, 0.275332, 0.311652, 0.6573]`
+**Optimal Point:** `x = [0.20169, 0.150011, 0.476874, 0.275332, 0.311652, 0.657301]`
 
 #### Description
 Hartman function (6-dimensional).
 Domain: 0 ≤ x_i ≤ 1.
 Dimension: 6 (fixed by the coefficient tables below).
-Global minimum: ≈-3.322368 at x ≈ (0.20169, 0.150011, 0.476874, 0.275332, 0.311652, 0.6573).
+Global minimum: ≈ -3.3223680114 at x ≈ (0.20169, 0.150011, 0.476874, 0.275332, 0.311652,
+0.6573).
 
 #### Code Example
 ```python
@@ -725,14 +733,14 @@ print(f'result: {result}')
 ### hosaki
 
 **Default Dimension:** 2
-**Known Minimum:** -2.3458
+**Known Minimum:** -2.34581
 **Optimal Point:** `x = [4, 2]`
 
 #### Description
 Hosaki function.
 Domain: x0 ≥ 0, x1 ≥ 0 (often in [0,5]×[0,6]).
 Dimension: 2.
-Global minimum: ≈ -2.3458 at x = (4, 2).
+Global minimum: f ≈ -2.3458115761 at x = (4, 2).
 
 #### Code Example
 ```python
@@ -971,14 +979,15 @@ print(f'result: {result}')
 ### mccormick
 
 **Default Dimension:** 2
-**Known Minimum:** -1.9133
-**Optimal Point:** `x = [-0.54719, -1.54719]`
+**Known Minimum:** -1.91322
+**Optimal Point:** `x = [-0.547198, -1.5472]`
 
 #### Description
 McCormick function.
 Domain: -1.5 ≤ x0 ≤ 4, -3 ≤ x1 ≤ 4.
 Dimension: 2.
-Global minimum: f(-0.54719,-1.54719) ≈ -1.9133.
+Global minimum: f ≈ -1.9132229550 at x ≈ (-0.54719756, -1.54719756). (The often-quoted
+-1.9133 is a mis-rounding: the value rounds to -1.9132.)
 
 #### Code Example
 ```python
@@ -996,12 +1005,19 @@ print(f'result: {result}')
 ### michalewicz
 
 **Default Dimension:** 10
-**Known Minimum:** -9.66
+**Known Minimum:** -9.66015
+**Optimal Point:** `x = [2.20291, 1.5708, 1.28499, 1.92306, 1.72047, 1.5708, 1.45441, 1.75609, 1.65572, 1.5708]`
 
 #### Description
-Michalewicz function.
+Michalewicz function (steepness m = 10).
 Domain: 0 ≤ x_i ≤ π.
-Dimension: n.
+Dimension: n. Separable: a sum of one-variable terms.
+Global minimum (certified to 1e-6 by interval branch and bound): -1.8013034 for n = 2,
+-4.6876582 for n = 5, -9.6601517 for n = 10, at x ≈ (2.202906, 1.570796, 1.284992,
+1.923058, 1.720470, 1.570796, 1.454414, 1.756087, 1.655717, 1.570796) for n = 10.
+
+Reference: Vanaret, Gotteland, Durand & Alliot, "Certified Global Minima for a Benchmark of
+Difficult Optimization Problems", arXiv:2003.09867, Table 6.
 
 #### Code Example
 ```python
@@ -1151,7 +1167,7 @@ print(f'result: {result}')
 Paviani function.
 Domain: 2.0001 ≤ x_i ≤ 9.9999.
 Dimension: 10 (fixed).
-Global minimum: ≈-45.778470 at x_i ≈ 9.350266.
+Global minimum: ≈ -45.7784697074 at x_i ≈ 9.35026583.
 
 #### Code Example
 ```python
@@ -1482,7 +1498,8 @@ print(f'result: {result}')
 Schwefel function 2.26.
 Domain: |x_i| < 500.
 Dimension: n.
-Global minimum: ≈ -12569.5 at x ≈ 420.9687 (for n=3).
+Global minimum: f = -418.9828872724·n at x_i = 420.968746 (-4189.8288727 for n = 10;
+the often-quoted -12569.5 is the n = 30 value).
 
 #### Code Example
 ```python
@@ -1532,7 +1549,7 @@ print(f'result: {result}')
 Shekel's foxholes function (2-dimensional; also known as De Jong's function 5).
 Domain: |x_i| ≤ 65.536.
 Dimension: 2 (fixed).
-Global minimum: ≈0.998004 at x ≈ (-31.97833, -31.97833).
+Global minimum: ≈ 0.9980038378 at x ≈ (-31.97833, -31.97833).
 
 #### Code Example
 ```python
@@ -1557,7 +1574,7 @@ print(f'result: {result}')
 Shekel's 4-dimensional foxholes function (m=10 local optima).
 Domain: 0 ≤ x_i ≤ 10.
 Dimension: 4 (fixed).
-Global minimum: ≈-10.5364 at x ≈ (4.00075, 4.00059, 3.99966, 3.99951).
+Global minimum: ≈ -10.5364098167 at x ≈ (4.00075, 4.00059, 3.99966, 3.99951).
 
 #### Code Example
 ```python
@@ -1582,7 +1599,7 @@ print(f'result: {result}')
 Shekel's 4-dimensional foxholes function (m=5 local optima).
 Domain: 0 ≤ x_i ≤ 10.
 Dimension: 4 (fixed).
-Global minimum: ≈-10.1532 at x ≈ (4.00004, 4.00013, 4.00004, 4.00013).
+Global minimum: ≈ -10.1531996791 at x ≈ (4.00004, 4.00013, 4.00004, 4.00013).
 
 #### Code Example
 ```python
@@ -1607,7 +1624,7 @@ print(f'result: {result}')
 Shekel's 4-dimensional foxholes function (m=7 local optima).
 Domain: 0 ≤ x_i ≤ 10.
 Dimension: 4 (fixed).
-Global minimum: ≈-10.4029 at x ≈ (4.00057, 4.00069, 3.99949, 3.99961).
+Global minimum: ≈ -10.4029405668 at x ≈ (4.00057, 4.00069, 3.99949, 3.99961).
 
 #### Code Example
 ```python
@@ -1632,7 +1649,7 @@ print(f'result: {result}')
 Shubert function.
 Domain: |x_i| ≤ 10.
 Dimension: n.
-Global minimum: ≈-24.062499 at x ≈ (5.791794, 5.791794) for n=2 (many equivalent global
+Global minimum: ≈ -24.0624988843 at x ≈ (5.791794, 5.791794) for n=2 (many equivalent global
 optima exist -- 400 for n=2).
 
 #### Code Example
@@ -1909,14 +1926,14 @@ print(f'result: {result}')
 ### zettl
 
 **Default Dimension:** 2
-**Known Minimum:** -0.003791
-**Optimal Point:** `x = [-0.0299, 0]`
+**Known Minimum:** -0.00379124
+**Optimal Point:** `x = [-0.029896, 0]`
 
 #### Description
 Zettl function.
 Domain: |x_i| ≤ 10.
 Dimension: 2.
-Global minimum: f ≈ -0.00379 at x ≈ (-0.02990, 0).
+Global minimum: f ≈ -0.0037912372 at x ≈ (-0.02989599, 0).
 
 #### Code Example
 ```python
