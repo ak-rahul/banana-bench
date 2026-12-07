@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from . import functions as _f
+from .utils import _format_value
 
 # Complete metadata for all benchmark functions
 BENCHMARK_SUITE: Dict[str, Any] = {
@@ -61,19 +62,30 @@ BENCHMARK_SUITE: Dict[str, Any] = {
     },
     "michalewicz": {
         "function": _f.michalewicz,
-        "properties": ["continuous", "differentiable", "non-separable", "scalable", "multimodal"],
+        "properties": ["continuous", "differentiable", "separable", "scalable", "multimodal"],
         "bounds": [(0, np.pi)],
         "default_dim": 10,
-        "known_minimum": -9.66,  # Approximate for d=10
-        "optimal_point": None,  # Multiple minima
+        "known_minimum": -9.66015171564,
+        "optimal_point": [
+            2.20290552,
+            1.57079632,
+            1.28499157,
+            1.92305847,
+            1.72046977,
+            1.57079633,
+            1.45441397,
+            1.75608652,
+            1.65571742,
+            1.57079633,
+        ],  # Vanaret et al., certified
     },
     "schwefel2_26": {
         "function": _f.schwefel2_26,
         "properties": ["continuous", "differentiable", "separable", "scalable", "multimodal"],
         "bounds": [(-500, 500)],
         "default_dim": 10,
-        "known_minimum": -4189.829,  # -418.9829 * 10
-        "optimal_point": [420.9687],
+        "known_minimum": -4189.82887272,
+        "optimal_point": [420.968746],  # x_i = 420.968746 in every coordinate
     },
     # High-dimensional unimodal functions
     "sphere": {
@@ -240,8 +252,9 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["discontinuous", "non-differentiable", "separable", "scalable", "unimodal"],
         "bounds": [(-5.12, 5.12)],
         "default_dim": 5,
-        "known_minimum": 30.0,  # 6*n for n=5
-        "optimal_point": [0.0],
+        # 6n + sum(floor(x_i)) with floor(x_i) = -6 for x_i in [-5.12, -5): 0 for every n.
+        "known_minimum": 0.0,
+        "optimal_point": [-5.06],
     },
     "maxmod": {
         "function": _f.maxmod,
@@ -334,8 +347,8 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["continuous", "differentiable", "non-separable", "multimodal"],
         "bounds": [(-5, 10), (0, 15)],
         "default_dim": 2,
-        "known_minimum": 0.397887,
-        "optimal_point": [(-np.pi, 12.275), (np.pi, 2.275), (9.42478, 2.475)],  # Multiple minima
+        "known_minimum": 0.39788735773,
+        "optimal_point": [(-np.pi, 12.275), (np.pi, 2.275), (3 * np.pi, 2.475)],  # Three minima
     },
     "branin2": {
         "function": _f.branin2,
@@ -343,7 +356,7 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "bounds": [(-10, 10), (-10, 10)],
         "default_dim": 2,
         "known_minimum": 0.0,
-        "optimal_point": [0.402357, 0.287408],
+        "optimal_point": [0.40253696, 0.28740762],
     },
     "camel3": {
         "function": _f.camel3,
@@ -358,8 +371,8 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["continuous", "differentiable", "non-separable", "multimodal"],
         "bounds": [(-5, 5), (-5, 5)],
         "default_dim": 2,
-        "known_minimum": -1.0316285,
-        "optimal_point": [(0.08983, -0.7126), (-0.08983, 0.7126)],  # Two minima
+        "known_minimum": -1.03162845349,
+        "optimal_point": [(0.08984201, -0.71265640), (-0.08984201, 0.71265640)],  # Two minima
     },
     "bohachevsky1": {
         "function": _f.bohachevsky1,
@@ -414,31 +427,31 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["continuous", "differentiable", "non-separable", "multimodal"],
         "bounds": [(-1.5, 4), (-3, 4)],
         "default_dim": 2,
-        "known_minimum": -1.9133,
-        "optimal_point": [-0.54719, -1.54719],
+        "known_minimum": -1.91322295498,
+        "optimal_point": [-0.54719756, -1.54719756],
     },
     "eggholder": {
         "function": _f.eggholder,
         "properties": ["continuous", "differentiable", "non-separable", "multimodal"],
         "bounds": [(-512, 512), (-512, 512)],
         "default_dim": 2,
-        "known_minimum": -959.6407,  # Approximate
-        "optimal_point": [512, 404.2319],  # Approximate
+        "known_minimum": -959.640662711,
+        "optimal_point": [512.0, 404.2319],  # Vanaret et al., certified
     },
     "chichinadze": {
         "function": _f.chichinadze,
         "properties": ["continuous", "differentiable", "separable", "multimodal"],
         "bounds": [(-30, 30), (-10, 10)],
         "default_dim": 2,
-        "known_minimum": -43.868648,
-        "optimal_point": [5.90133, 0.5],
+        "known_minimum": -43.8686484766,
+        "optimal_point": [5.90132853, 0.49999994],
     },
     "hosaki": {
         "function": _f.hosaki,
         "properties": ["continuous", "differentiable", "non-separable", "multimodal"],
         "bounds": [(0, 5), (0, 6)],
         "default_dim": 2,
-        "known_minimum": -2.3458,
+        "known_minimum": -2.3458115761,
         "optimal_point": [4.0, 2.0],
     },
     "zettl": {
@@ -446,8 +459,8 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["continuous", "differentiable", "non-separable", "unimodal", "non-convex"],
         "bounds": [(-10, 10), (-10, 10)],
         "default_dim": 2,
-        "known_minimum": -0.003791,
-        "optimal_point": [-0.02990, 0.0],
+        "known_minimum": -0.00379123722047,
+        "optimal_point": [-0.02989599, 0.0],
     },
     # 3D functions
     "holzman1": {
@@ -592,16 +605,16 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["continuous", "differentiable", "non-separable", "multimodal", "non-convex"],
         "bounds": [(0, 1)],
         "default_dim": 3,
-        "known_minimum": -3.862782,
-        "optimal_point": [0.114614, 0.555649, 0.852547],
+        "known_minimum": -3.86278214782,
+        "optimal_point": [0.11461434, 0.55564885, 0.85254695],
     },
     "hartman6": {
         "function": _f.hartman6,
         "properties": ["continuous", "differentiable", "non-separable", "multimodal", "non-convex"],
         "bounds": [(0, 1)],
         "default_dim": 6,
-        "known_minimum": -3.322368,
-        "optimal_point": [0.20169, 0.150011, 0.476874, 0.275332, 0.311652, 0.6573],
+        "known_minimum": -3.32236801142,
+        "optimal_point": [0.20168951, 0.15001069, 0.47687397, 0.27533243, 0.31165162, 0.65730053],
     },
     "neumaier_perm": {
         "function": _f.neumaier_perm,
@@ -640,16 +653,17 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["continuous", "differentiable", "non-separable", "multimodal", "non-convex"],
         "bounds": [(2.0001, 9.9999)],
         "default_dim": 10,
-        "known_minimum": -45.778470,
-        "optimal_point": [9.350266] * 10,
+        "known_minimum": -45.7784697074,
+        "optimal_point": [9.35026583] * 10,
     },
     "plateau": {
         "function": _f.plateau,
         "properties": ["discontinuous", "non-differentiable", "separable", "non-convex"],
         "bounds": [(-5.12, 5.12)],
         "default_dim": 5,
-        "known_minimum": 30.0,
-        "optimal_point": [0.0, 0.0, 0.0, 0.0, 0.0],
+        # De Jong's F3: 30 + sum(floor(x_i)), floor(x_i) = -6 on [-5.12, -5).
+        "known_minimum": 0.0,
+        "optimal_point": [-5.06, -5.06, -5.06, -5.06, -5.06],
     },
     "powell": {
         "function": _f.powell,
@@ -671,40 +685,40 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["continuous", "differentiable", "non-separable", "multimodal", "non-convex"],
         "bounds": [(-65.536, 65.536)],
         "default_dim": 2,
-        "known_minimum": 0.998004,
-        "optimal_point": [-31.97833, -31.97833],
+        "known_minimum": 0.998003837794,
+        "optimal_point": [-31.97833421, -31.97833393],
     },
     "shekel4_5": {
         "function": _f.shekel4_5,
         "properties": ["continuous", "differentiable", "non-separable", "multimodal", "non-convex"],
         "bounds": [(0, 10)],
         "default_dim": 4,
-        "known_minimum": -10.1532,
-        "optimal_point": [4.00004, 4.00013, 4.00004, 4.00013],
+        "known_minimum": -10.1531996791,
+        "optimal_point": [4.00003715, 4.00013328, 4.00003715, 4.00013328],
     },
     "shekel4_7": {
         "function": _f.shekel4_7,
         "properties": ["continuous", "differentiable", "non-separable", "multimodal", "non-convex"],
         "bounds": [(0, 10)],
         "default_dim": 4,
-        "known_minimum": -10.4029,
-        "optimal_point": [4.00057, 4.00069, 3.99949, 3.99961],
+        "known_minimum": -10.4029405668,
+        "optimal_point": [4.00057292, 4.00068937, 3.99948971, 3.99960616],
     },
     "shekel4_10": {
         "function": _f.shekel4_10,
         "properties": ["continuous", "differentiable", "non-separable", "multimodal", "non-convex"],
         "bounds": [(0, 10)],
         "default_dim": 4,
-        "known_minimum": -10.5364,
-        "optimal_point": [4.00075, 4.00059, 3.99966, 3.99951],
+        "known_minimum": -10.5364098167,
+        "optimal_point": [4.00074653, 4.00059293, 3.9996634, 3.9995098],
     },
     "shubert": {
         "function": _f.shubert,
         "properties": ["continuous", "differentiable", "separable", "multimodal", "non-convex"],
         "bounds": [(-10, 10)],
         "default_dim": 2,
-        "known_minimum": -24.062499,
-        "optimal_point": [5.791794, 5.791794],
+        "known_minimum": -24.0624988843,
+        "optimal_point": [5.79179447, 5.79179447],  # one of 18 global minima
     },
 }
 
@@ -781,15 +795,6 @@ def get_bounds(name, dim=None):
     return info["bounds"] * dim
 
 
-def _format_known_min(value: float, precision: int = 4) -> str:
-    """Fixed-point format a known_minimum, falling back to scientific notation
-    whenever fixed-point at `precision` decimals would display a nonzero value as
-    all-zero -- e.g. `gear`'s known minimum (~2.7e-12) rounds to "0.0000" otherwise."""
-    if value != 0 and round(value, precision) == 0:
-        return f"{value:.3e}"
-    return f"{value:.{precision}f}"
-
-
 def get_function_list():
     """
     Get formatted list of all functions with metadata.
@@ -803,7 +808,7 @@ def get_function_list():
     for name in get_all_functions():
         info = BENCHMARK_SUITE[name]
         lines.append(
-            f"{name:20s} | dim={info['default_dim']:2d} | min={_format_known_min(info['known_minimum']):>10s}"
+            f"{name:20s} | dim={info['default_dim']:2d} | min={_format_value(info['known_minimum']):>10s}"
         )
     lines.append("=" * 70)
     return "\n".join(lines)

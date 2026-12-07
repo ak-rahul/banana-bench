@@ -35,7 +35,7 @@ Total functions: 74
 | [himmelblau](#himmelblau) | 2D | [-6, 6]^n | 0 |
 | [holzman1](#holzman1) | 3D | Varies | 0 |
 | [holzman2](#holzman2) | 3D | [-10, 10]^n | 0 |
-| [hosaki](#hosaki) | 2D | Varies | -2.3458 |
+| [hosaki](#hosaki) | 2D | Varies | -2.34581 |
 | [hyperellipsoid](#hyperellipsoid) | 10D | [-10, 10]^n | 0 |
 | [katsuura](#katsuura) | 10D | [-1000, 1000]^n | 1 |
 | [kowalik](#kowalik) | 4D | [-5, 5]^n | 0.000307486 |
@@ -45,15 +45,15 @@ Total functions: 74
 | [levy](#levy) | 10D | [-10, 10]^n | 0 |
 | [matyas](#matyas) | 2D | [-10, 10]^n | 0 |
 | [maxmod](#maxmod) | 10D | [-10, 10]^n | 0 |
-| [mccormick](#mccormick) | 2D | Varies | -1.9133 |
-| [michalewicz](#michalewicz) | 10D | [0, 3.14159]^n | -9.66 |
+| [mccormick](#mccormick) | 2D | Varies | -1.91322 |
+| [michalewicz](#michalewicz) | 10D | [0, 3.14159]^n | -9.66015 |
 | [multimod](#multimod) | 10D | [-10, 10]^n | 0 |
 | [neumaier_perm](#neumaier_perm) | 4D | [-4, 4]^n | 0 |
 | [neumaier_perm0](#neumaier_perm0) | 4D | [-1, 1]^n | 0 |
 | [neumaier_powersum](#neumaier_powersum) | 4D | [0, 4]^n | 0 |
 | [neumaier_trid](#neumaier_trid) | 6D | [-36, 36]^n | -50 |
 | [paviani](#paviani) | 10D | [2.0001, 9.9999]^n | -45.7785 |
-| [plateau](#plateau) | 5D | [-5.12, 5.12]^n | 30 |
+| [plateau](#plateau) | 5D | [-5.12, 5.12]^n | 0 |
 | [powell](#powell) | 4D | [-4, 5]^n | 0 |
 | [rastrigin](#rastrigin) | 10D | [-5.12, 5.12]^n | 0 |
 | [rastrigin2](#rastrigin2) | 2D | [-5.12, 5.12]^n | -2 |
@@ -75,14 +75,14 @@ Total functions: 74
 | [sphere](#sphere) | 10D | [-100, 100]^n | 0 |
 | [sphere2](#sphere2) | 10D | [-100, 100]^n | 0 |
 | [step](#step) | 10D | [-100, 100]^n | 2.5 |
-| [step2](#step2) | 5D | [-5.12, 5.12]^n | 30 |
+| [step2](#step2) | 5D | [-5.12, 5.12]^n | 0 |
 | [stretched_v](#stretched_v) | 3D | [-10, 10]^n | 0 |
 | [sum_squares](#sum_squares) | 10D | [-10, 10]^n | 0 |
 | [trecanni](#trecanni) | 2D | [-5, 5]^n | 0 |
 | [trefethen4](#trefethen4) | 2D | Varies | -3.30687 |
 | [watson](#watson) | 6D | [-10, 10]^n | 0.002288 |
 | [xor](#xor) | 9D | [-1, 1]^n | 0 |
-| [zettl](#zettl) | 2D | [-10, 10]^n | -0.003791 |
+| [zettl](#zettl) | 2D | [-10, 10]^n | -0.00379124 |
 | [zimmerman](#zimmerman) | 2D | [0, 100]^n | 0 |
 
 ## Detailed Descriptions
@@ -247,7 +247,7 @@ print(f'result: {result}')
 Branin function.
 Domain: x0 ∈ [-5, 10], x1 ∈ [0, 15].
 Dimension: 2.
-Global minima: f ≈ 0.3979 at x ≈ (-3.142,12.275), (3.142,2.275), (9.425,2.425).
+Global minima: f = 5/(4π) ≈ 0.3978873577 at x = (-π, 12.275), (π, 2.275), (3π, 2.475).
 
 #### Code Example
 ```python
@@ -266,13 +266,13 @@ print(f'result: {result}')
 
 **Default Dimension:** 2
 **Known Minimum:** 0
-**Optimal Point:** `x = [0.402357, 0.287408]`
+**Optimal Point:** `x = [0.402537, 0.287408]`
 
 #### Description
 Modified Branin (Test function 2).
 Domain: |x_i| ≤ 10.
 Dimension: 2.
-Global minimum: f(0.402357,0.287408) = 0 at x ≈ (0.402357, 0.287408).
+Global minimum: f = 0 at x ≈ (0.40253696, 0.28740762).
 
 #### Code Example
 ```python
@@ -316,13 +316,14 @@ print(f'result: {result}')
 
 **Default Dimension:** 2
 **Known Minimum:** -1.03163
-**Optimal Point:** `x = [(0.08983, -0.7126), (-0.08983, 0.7126)]`
+**Optimal Point:** `x = [(0.089842, -0.712656), (-0.089842, 0.712656)]`
 
 #### Description
 Six-hump camel function.
 Domain: |x_i| < 5.
 Dimension: 2.
-Global minimum: f ≈ -1.0316 at x ≈ (0.08983,-0.7126) and (-0.08983,0.7126).
+Global minimum: f ≈ -1.0316284535 at x ≈ (0.08984201, -0.71265640) and
+(-0.08984201, 0.71265640).
 
 #### Code Example
 ```python
@@ -347,7 +348,8 @@ print(f'result: {result}')
 Chichinadze function.
 Domain: x0 ∈ [-30, 30], x1 ∈ [-10, 10].
 Dimension: 2.
-Global minimum: f ≈ -43.3159 at x ≈ (5.90133, 0.5).
+Global minimum: f ≈ -43.8686484766 at x ≈ (5.90132853, 0.5) for the formula above. Some
+sources quote -43.3159 for the same point, which this formula doesn't give.
 
 #### Code Example
 ```python
@@ -444,9 +446,14 @@ print(f'result: {result}')
 **Optimal Point:** `x = [512, 404.232]`
 
 #### Description
-Egg holder function.
-Domain: |x_i| < 512.
+Egg holder function (chained n-dimensional form).
+Domain: |x_i| ≤ 512 (the 2-D minimum lies on the bound x_1 = 512).
 Dimension: n (usually 2).
+Global minimum (certified to 1e-6): -959.6406627 at x ≈ (512, 404.231805) for n = 2;
+-3719.7248363 for n = 5 and -8291.2400675 for n = 10.
+
+Reference: Vanaret, Gotteland, Durand & Alliot, "Certified Global Minima for a Benchmark of
+Difficult Optimization Problems", arXiv:2003.09867, Table 6.
 
 #### Code Example
 ```python
@@ -596,7 +603,7 @@ print(f'result: {result}')
 Hartman function (3-dimensional).
 Domain: 0 ≤ x_i ≤ 1.
 Dimension: 3 (fixed by the coefficient tables below).
-Global minimum: ≈-3.862782 at x ≈ (0.114614, 0.555649, 0.852547).
+Global minimum: ≈ -3.8627821478 at x ≈ (0.114614, 0.555649, 0.852547).
 
 #### Code Example
 ```python
@@ -615,13 +622,14 @@ print(f'result: {result}')
 
 **Default Dimension:** 6
 **Known Minimum:** -3.32237
-**Optimal Point:** `x = [0.20169, 0.150011, 0.476874, 0.275332, 0.311652, 0.6573]`
+**Optimal Point:** `x = [0.20169, 0.150011, 0.476874, 0.275332, 0.311652, 0.657301]`
 
 #### Description
 Hartman function (6-dimensional).
 Domain: 0 ≤ x_i ≤ 1.
 Dimension: 6 (fixed by the coefficient tables below).
-Global minimum: ≈-3.322368 at x ≈ (0.20169, 0.150011, 0.476874, 0.275332, 0.311652, 0.6573).
+Global minimum: ≈ -3.3223680114 at x ≈ (0.20169, 0.150011, 0.476874, 0.275332, 0.311652,
+0.6573).
 
 #### Code Example
 ```python
@@ -668,10 +676,21 @@ print(f'result: {result}')
 **Optimal Point:** `x = [50, 25, 1.5]`
 
 #### Description
-Holzman function #1.
+Holzman function #1 (the Gulf Research and Development function).
+f(x) = sum_{i=1}^{m} [exp(-|y_i - x1|^x2 / x0) - t_i]^2, with t_i = i/100,
+y_i = 25 + (-50 ln t_i)^(2/3), and m = 99 residuals (the source allows 3 <= m <= 100;
+99 matches SciPy's global-optimization benchmark ``Gulf`` and Burkardt's TEST_OPT).
 Domain: 0.1 ≤ x0 ≤ 100, 0 ≤ x1 ≤ 25.6, 0 ≤ x2 ≤ 5.
 Dimension: 3.
-Global minimum: f(50,25,1.5) = 0 at x = (50, 25, 1.5).
+Global minimum: f(50,25,1.5) = 0 at x = (50, 25, 1.5). It is exact: at that point
+|y_i - 25|^1.5 / 50 = -ln t_i, so every residual is exp(ln t_i) - t_i = 0.
+
+Source: Moré, Garbow & Hillstrom (1981), "Testing Unconstrained Optimization
+Software", ACM Trans. Math. Softw. 7(1):17-41, problem 11 (variables x1..x3 there
+are x0..x2 here). Versions before 0.4.0 transcribed this from the MVF report [1]
+with four errors: the residuals weren't squared, the exponent's minus sign and
+absolute value were missing (a negative base with a fractional power returned NaN
+inside the documented domain), and the target term was 0.1*i instead of i/100.
 
 #### Code Example
 ```python
@@ -714,14 +733,14 @@ print(f'result: {result}')
 ### hosaki
 
 **Default Dimension:** 2
-**Known Minimum:** -2.3458
+**Known Minimum:** -2.34581
 **Optimal Point:** `x = [4, 2]`
 
 #### Description
 Hosaki function.
 Domain: x0 ≥ 0, x1 ≥ 0 (often in [0,5]×[0,6]).
 Dimension: 2.
-Global minimum: ≈ -2.3458 at x = (4, 2).
+Global minimum: f ≈ -2.3458115761 at x = (4, 2).
 
 #### Code Example
 ```python
@@ -960,14 +979,15 @@ print(f'result: {result}')
 ### mccormick
 
 **Default Dimension:** 2
-**Known Minimum:** -1.9133
-**Optimal Point:** `x = [-0.54719, -1.54719]`
+**Known Minimum:** -1.91322
+**Optimal Point:** `x = [-0.547198, -1.5472]`
 
 #### Description
 McCormick function.
 Domain: -1.5 ≤ x0 ≤ 4, -3 ≤ x1 ≤ 4.
 Dimension: 2.
-Global minimum: f(-0.54719,-1.54719) ≈ -1.9133.
+Global minimum: f ≈ -1.9132229550 at x ≈ (-0.54719756, -1.54719756). (The often-quoted
+-1.9133 is a mis-rounding: the value rounds to -1.9132.)
 
 #### Code Example
 ```python
@@ -985,12 +1005,19 @@ print(f'result: {result}')
 ### michalewicz
 
 **Default Dimension:** 10
-**Known Minimum:** -9.66
+**Known Minimum:** -9.66015
+**Optimal Point:** `x = [2.20291, 1.5708, 1.28499, 1.92306, 1.72047, 1.5708, 1.45441, 1.75609, 1.65572, 1.5708]`
 
 #### Description
-Michalewicz function.
+Michalewicz function (steepness m = 10).
 Domain: 0 ≤ x_i ≤ π.
-Dimension: n.
+Dimension: n. Separable: a sum of one-variable terms.
+Global minimum (certified to 1e-6 by interval branch and bound): -1.8013034 for n = 2,
+-4.6876582 for n = 5, -9.6601517 for n = 10, at x ≈ (2.202906, 1.570796, 1.284992,
+1.923058, 1.720470, 1.570796, 1.454414, 1.756087, 1.655717, 1.570796) for n = 10.
+
+Reference: Vanaret, Gotteland, Durand & Alliot, "Certified Global Minima for a Benchmark of
+Difficult Optimization Problems", arXiv:2003.09867, Table 6.
 
 #### Code Example
 ```python
@@ -1140,7 +1167,7 @@ print(f'result: {result}')
 Paviani function.
 Domain: 2.0001 ≤ x_i ≤ 9.9999.
 Dimension: 10 (fixed).
-Global minimum: ≈-45.778470 at x_i ≈ 9.350266.
+Global minimum: ≈ -45.7784697074 at x_i ≈ 9.35026583.
 
 #### Code Example
 ```python
@@ -1158,14 +1185,17 @@ print(f'result: {result}')
 ### plateau
 
 **Default Dimension:** 5
-**Known Minimum:** 30
-**Optimal Point:** `x = [0, 0, 0, 0, 0]`
+**Known Minimum:** 0
+**Optimal Point:** `x = [-5.06, -5.06, -5.06, -5.06, -5.06]`
 
 #### Description
-Plateau function.
+Plateau function (De Jong's F3 step function).
 Domain: |x_i| ≤ 5.12.
 Dimension: 5 (fixed).
-Global minimum: 30, attained on the whole plateau x_i in [0, 1), not just at x = 0.
+Global minimum: 0, on the whole corner plateau x_i in [-5.12, -5), where every
+floor(x_i) = -6. (Not 30 at x = 0: floor goes negative across the domain.)
+
+References: De Jong (1975), function F3; Baeck's f_3.c reference implementation.
 
 #### Code Example
 ```python
@@ -1468,7 +1498,8 @@ print(f'result: {result}')
 Schwefel function 2.26.
 Domain: |x_i| < 500.
 Dimension: n.
-Global minimum: ≈ -12569.5 at x ≈ 420.9687 (for n=3).
+Global minimum: f = -418.9828872724·n at x_i = 420.968746 (-4189.8288727 for n = 10;
+the often-quoted -12569.5 is the n = 30 value).
 
 #### Code Example
 ```python
@@ -1518,7 +1549,7 @@ print(f'result: {result}')
 Shekel's foxholes function (2-dimensional; also known as De Jong's function 5).
 Domain: |x_i| ≤ 65.536.
 Dimension: 2 (fixed).
-Global minimum: ≈0.998004 at x ≈ (-31.97833, -31.97833).
+Global minimum: ≈ 0.9980038378 at x ≈ (-31.97833, -31.97833).
 
 #### Code Example
 ```python
@@ -1543,7 +1574,7 @@ print(f'result: {result}')
 Shekel's 4-dimensional foxholes function (m=10 local optima).
 Domain: 0 ≤ x_i ≤ 10.
 Dimension: 4 (fixed).
-Global minimum: ≈-10.5364 at x ≈ (4.00075, 4.00059, 3.99966, 3.99951).
+Global minimum: ≈ -10.5364098167 at x ≈ (4.00075, 4.00059, 3.99966, 3.99951).
 
 #### Code Example
 ```python
@@ -1568,7 +1599,7 @@ print(f'result: {result}')
 Shekel's 4-dimensional foxholes function (m=5 local optima).
 Domain: 0 ≤ x_i ≤ 10.
 Dimension: 4 (fixed).
-Global minimum: ≈-10.1532 at x ≈ (4.00004, 4.00013, 4.00004, 4.00013).
+Global minimum: ≈ -10.1531996791 at x ≈ (4.00004, 4.00013, 4.00004, 4.00013).
 
 #### Code Example
 ```python
@@ -1593,7 +1624,7 @@ print(f'result: {result}')
 Shekel's 4-dimensional foxholes function (m=7 local optima).
 Domain: 0 ≤ x_i ≤ 10.
 Dimension: 4 (fixed).
-Global minimum: ≈-10.4029 at x ≈ (4.00057, 4.00069, 3.99949, 3.99961).
+Global minimum: ≈ -10.4029405668 at x ≈ (4.00057, 4.00069, 3.99949, 3.99961).
 
 #### Code Example
 ```python
@@ -1618,7 +1649,7 @@ print(f'result: {result}')
 Shubert function.
 Domain: |x_i| ≤ 10.
 Dimension: n.
-Global minimum: ≈-24.062499 at x ≈ (5.791794, 5.791794) for n=2 (many equivalent global
+Global minimum: ≈ -24.0624988843 at x ≈ (5.791794, 5.791794) for n=2 (many equivalent global
 optima exist -- 400 for n=2).
 
 #### Code Example
@@ -1713,14 +1744,16 @@ print(f'result: {result}')
 ### step2
 
 **Default Dimension:** 5
-**Known Minimum:** 30
-**Optimal Point:** `x = [0]`
+**Known Minimum:** 0
+**Optimal Point:** `x = [-5.06]`
 
 #### Description
-Step function #2.
+Step function #2 (De Jong's F3 generalized to n dimensions).
 Domain: |x_i| ≤ 5.12.
 Dimension: n.
-Global minimum: f = 6·n at x = 0 (e.g. f = 30 for n = 5).
+Global minimum: f = 0 on the corner plateau x_i in [-5.12, -5), where every
+floor(x_i) = -6, for any n. (Not 6·n at x = 0: floor goes negative across the
+domain.)
 
 #### Code Example
 ```python
@@ -1893,14 +1926,14 @@ print(f'result: {result}')
 ### zettl
 
 **Default Dimension:** 2
-**Known Minimum:** -0.003791
-**Optimal Point:** `x = [-0.0299, 0]`
+**Known Minimum:** -0.00379124
+**Optimal Point:** `x = [-0.029896, 0]`
 
 #### Description
 Zettl function.
 Domain: |x_i| ≤ 10.
 Dimension: 2.
-Global minimum: f ≈ -0.00379 at x ≈ (-0.02990, 0).
+Global minimum: f ≈ -0.0037912372 at x ≈ (-0.02989599, 0).
 
 #### Code Example
 ```python
@@ -2835,6 +2868,180 @@ import numpy as np
 
 x = np.zeros(10)
 f1, f2 = mo.zdt6(x)
+```
+
+---
+
+## Many-Objective Suite (DTLZ)
+
+The DTLZ suite (`dtlz1`-`dtlz7`; Deb, Thiele, Laumanns & Zitzler 2005) scales to any number of objectives M: each function takes `n_objectives` (default 3) and has `n = M + k - 1` variables. Generated from `multiobjective.DTLZ_SUITE`; every formula was cross-checked against pymoo and Platypus. See `bananabench.multiobjective`.
+
+Total functions: 7
+
+| Function | Default Dim (M = 3) | k | Properties |
+|----------|---------------------|---|------------|
+| [dtlz1](#dtlz1) | 7D | 5 | multi-objective, scalable, scalable-objectives, continuous, multimodal, linear-front |
+| [dtlz2](#dtlz2) | 12D | 10 | multi-objective, scalable, scalable-objectives, continuous, differentiable, concave-front |
+| [dtlz3](#dtlz3) | 12D | 10 | multi-objective, scalable, scalable-objectives, continuous, multimodal, concave-front |
+| [dtlz4](#dtlz4) | 12D | 10 | multi-objective, scalable, scalable-objectives, continuous, differentiable, concave-front, biased |
+| [dtlz5](#dtlz5) | 12D | 10 | multi-objective, scalable, scalable-objectives, continuous, differentiable, degenerate-front |
+| [dtlz6](#dtlz6) | 12D | 10 | multi-objective, scalable, scalable-objectives, continuous, degenerate-front |
+| [dtlz7](#dtlz7) | 22D | 20 | multi-objective, scalable, scalable-objectives, continuous, disconnected-front |
+
+### dtlz1
+
+**Default Dimension:** 7 (M + k - 1, k = 5)
+**Objectives:** 3 by default (any M >= 2)
+**Properties:** multi-objective, scalable, scalable-objectives, continuous, multimodal, linear-front
+
+#### Description
+DTLZ1: linear Pareto front sum(f) = 0.5, with a highly multimodal g
+(11^k - 1 local fronts).
+Dimension: n = M + k - 1, default k = 5. Bounds [0, 1]^n.
+Pareto-optimal: x_M = 0.5 (all distance variables).
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(7, 0.5)
+f = mo.dtlz1(x, n_objectives=3)  # 3 objectives
+```
+
+---
+
+### dtlz2
+
+**Default Dimension:** 12 (M + k - 1, k = 10)
+**Objectives:** 3 by default (any M >= 2)
+**Properties:** multi-objective, scalable, scalable-objectives, continuous, differentiable, concave-front
+
+#### Description
+DTLZ2: spherical Pareto front sum(f^2) = 1 in the positive orthant.
+Dimension: n = M + k - 1, default k = 10. Bounds [0, 1]^n.
+Pareto-optimal: x_M = 0.5.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(12, 0.5)
+f = mo.dtlz2(x, n_objectives=3)  # 3 objectives
+```
+
+---
+
+### dtlz3
+
+**Default Dimension:** 12 (M + k - 1, k = 10)
+**Objectives:** 3 by default (any M >= 2)
+**Properties:** multi-objective, scalable, scalable-objectives, continuous, multimodal, concave-front
+
+#### Description
+DTLZ3: DTLZ2's spherical front with DTLZ1's multimodal g (3^k - 1 local fronts).
+Dimension: n = M + k - 1, default k = 10. Bounds [0, 1]^n.
+Pareto-optimal: x_M = 0.5.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(12, 0.5)
+f = mo.dtlz3(x, n_objectives=3)  # 3 objectives
+```
+
+---
+
+### dtlz4
+
+**Default Dimension:** 12 (M + k - 1, k = 10)
+**Objectives:** 3 by default (any M >= 2)
+**Properties:** multi-objective, scalable, scalable-objectives, continuous, differentiable, concave-front, biased
+
+#### Description
+DTLZ4: DTLZ2's spherical front with a biased density of solutions
+(position variables mapped through x^alpha, alpha = 100).
+Dimension: n = M + k - 1, default k = 10. Bounds [0, 1]^n.
+Pareto-optimal: x_M = 0.5.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(12, 0.5)
+f = mo.dtlz4(x, n_objectives=3)  # 3 objectives
+```
+
+---
+
+### dtlz5
+
+**Default Dimension:** 12 (M + k - 1, k = 10)
+**Objectives:** 3 by default (any M >= 2)
+**Properties:** multi-objective, scalable, scalable-objectives, continuous, differentiable, degenerate-front
+
+#### Description
+DTLZ5: degenerate Pareto front (a curve on the unit sphere) for M >= 3.
+Dimension: n = M + k - 1, default k = 10. Bounds [0, 1]^n.
+Pareto-optimal: x_M = 0.5.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(12, 0.5)
+f = mo.dtlz5(x, n_objectives=3)  # 3 objectives
+```
+
+---
+
+### dtlz6
+
+**Default Dimension:** 12 (M + k - 1, k = 10)
+**Objectives:** 3 by default (any M >= 2)
+**Properties:** multi-objective, scalable, scalable-objectives, continuous, degenerate-front
+
+#### Description
+DTLZ6: DTLZ5's degenerate curve with a harder g = sum(x_M^0.1).
+Dimension: n = M + k - 1, default k = 10. Bounds [0, 1]^n.
+Pareto-optimal: x_M = 0.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(12, 0.5)
+f = mo.dtlz6(x, n_objectives=3)  # 3 objectives
+```
+
+---
+
+### dtlz7
+
+**Default Dimension:** 22 (M + k - 1, k = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Properties:** multi-objective, scalable, scalable-objectives, continuous, disconnected-front
+
+#### Description
+DTLZ7: disconnected Pareto front (2^(M-1) regions).
+f_i = x_i for i < M; g = 1 + 9/k * sum(x_M); h = M - sum_{i<M} f_i/(1+g) (1 + sin(3 pi f_i));
+f_M = (1 + g) h.
+Dimension: n = M + k - 1, default k = 20. Bounds [0, 1]^n.
+Pareto-optimal: x_M = 0 (g = 1).
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(22, 0.5)
+f = mo.dtlz7(x, n_objectives=3)  # 3 objectives
 ```
 
 ---
