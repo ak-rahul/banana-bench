@@ -21,3 +21,9 @@ optional extra, noted at the top of the script.
 | [`12_performance_profiles.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/12_performance_profiles.py) | ERT, performance and data profiles, runtime ECDFs and significance tests |
 | [`13_many_objective_dtlz.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/13_many_objective_dtlz.py) | DTLZ with three and five objectives, exact and Monte Carlo hypervolume |
 | [`14_center_bias.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/14_center_bias.py) | Telling a center-biased optimizer from an unbiased one |
+| [`15_problems_and_provenance.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/15_problems_and_provenance.py) | The `Problem` API, provenance records and `audit_problem` catching a wrong minimum |
+| [`16_instances_and_splits.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/16_instances_and_splits.py) | Shifted, rotated and offset instances, with held-out train/test splits |
+| [`17_gnbg.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/17_gnbg.py) | GNBG landscapes: hand-built and random instances with minima known by construction |
+| [`18_iohprofiler_export.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/18_iohprofiler_export.py) | Exporting runs for IOHanalyzer, and analysis from saved results |
+| [`19_fixed_budget.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/19_fixed_budget.py) | Fixed-budget analysis: error quartiles after each budget, and `plot_fixed_budget` |
+| [`20_wfg.py`](https://github.com/ak-rahul/banana-bench/blob/main/examples/20_wfg.py) | WFG1–9: optimal solutions, IGD and hypervolume, and the WFG3 front caveat |

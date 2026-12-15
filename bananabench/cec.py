@@ -5,7 +5,7 @@ This module provides the framework for building the complex, shifted,
 rotated, and composite functions typical of CEC competitions.
 """
 
-from typing import Callable, List, Optional
+from collections.abc import Callable
 
 import numpy as np
 
@@ -19,8 +19,8 @@ class CECFunction:
     def __init__(
         self,
         base_func: Callable[[np.ndarray], float],
-        shift_vector: Optional[np.ndarray] = None,
-        rotation_matrix: Optional[np.ndarray] = None,
+        shift_vector: np.ndarray | None = None,
+        rotation_matrix: np.ndarray | None = None,
         bias: float = 0.0,
     ):
         self.base_func = base_func
@@ -50,7 +50,7 @@ class CECCompositionFunction:
     """
 
     def __init__(
-        self, functions: List[Callable[[np.ndarray], float]], sigma: np.ndarray, biases: np.ndarray
+        self, functions: list[Callable[[np.ndarray], float]], sigma: np.ndarray, biases: np.ndarray
     ):
         self.functions = functions
         self.sigma = sigma

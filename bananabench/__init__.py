@@ -36,6 +36,39 @@ References
 .. [11] Kudela, J. (2022). A critical problem in benchmarking and analysis of
         evolutionary computation methods. Nature Machine Intelligence, 4,
         1238-1245. (The center-bias test, ``analysis.center_bias_test``.)
+.. [12] Liang, J. J., Runarsson, T. P., Mezura-Montes, E., Clerc, M., Suganthan,
+        P. N., Coello Coello, C. A., & Deb, K. (2006). Problem definitions and
+        evaluation criteria for the CEC 2006 special session on constrained
+        real-parameter optimization. (G-suite.)
+.. [13] Vanaret, C., Gotteland, J.-B., Durand, N., & Alliot, J.-M. (2020).
+        Certified global minima for a benchmark of difficult optimization
+        problems. arXiv:2003.09867. (Certified minima.)
+.. [14] Hansen, N., Finck, S., Ros, R., & Auger, A. (2009). Real-parameter
+        black-box optimization benchmarking 2009: Noiseless functions
+        definitions. INRIA RR-6829. (Shifted, rotated, offset instances.)
+.. [15] Mezzadri, F. (2007). How to generate random matrices from the classical
+        compact groups. Notices of the AMS, 54(5), 592-604. (Random rotations.)
+.. [16] Kern, S., Müller, S. D., Hansen, N., Büche, D., Ocenasek, J., &
+        Koumoutsakos, P. (2004). Learning probability distributions in continuous
+        evolutionary algorithms - a comparative review. Natural Computing, 3(1),
+        77-112. (The (1+1)-ES baseline's 1/5th success rule.)
+.. [17] Wang, H., Vermetten, D., Ye, F., Doerr, C., & Bäck, T. (2022).
+        IOHanalyzer: Detailed performance analyses for iterative optimization
+        heuristics. ACM Transactions on Evolutionary Learning and Optimization,
+        2(1), 1-29. (Fixed-budget analysis.)
+.. [18] Gandomi, A. H., Omidvar, M. N., Salgotra, R., & Deb, K. (2023). A
+        generalized and configurable benchmark generator for continuous
+        unconstrained numerical optimization. arXiv:2312.07083. (GNBG.)
+.. [19] Gandomi, A. H., Yazdani, D., Omidvar, M. N., & Deb, K. (2023).
+        GNBG-generated test suite for box-constrained numerical global
+        optimization. arXiv:2312.07034. (The 24 GNBG instances.)
+.. [20] Huband, S., Hingston, P., Barone, L., & While, L. (2006). A review of
+        multiobjective test problems and a scalable test problem toolkit. IEEE
+        Transactions on Evolutionary Computation, 10(5), 477-506. (WFG suite.)
+.. [21] Ishibuchi, H., Masuda, H., & Nojima, Y. (2016). Pareto fronts of
+        many-objective degenerate test problems. IEEE Transactions on
+        Evolutionary Computation, 20(5), 807-813. (Non-degenerate parts of the
+        DTLZ5/6 and WFG3 fronts.)
 
 License: MIT
 """
@@ -54,17 +87,32 @@ import warnings
 
 from . import (
     analysis,
+    audit,
+    baselines,
     cec,
     constraints,
     engineering,
+    export,
     g_suite,
+    generators,
     gradients,
+    instances,
     multiobjective,
     plotly_viz,
+    problems,
+    provenance,
     tracking,
 )
-from .benchmarking import BenchmarkRunner, MOBenchmarkRunner, compare_algorithms, quick_benchmark
+from .audit import audit_problem
+from .benchmarking import (
+    BenchmarkRunner,
+    MOBenchmarkRunner,
+    compare_algorithms,
+    load_results,
+    quick_benchmark,
+)
 from .constraints import constraint_violation, feasibility_compare, is_feasible
+from .export import to_iohprofiler
 from .functions import (
     ackley,
     beale,
@@ -143,14 +191,26 @@ from .functions import (
     zettl,
     zimmerman,
 )
+from .generators import GNBG, load_gnbg_mat, random_gnbg
+from .instances import InstanceSpec, make_instance
 from .metadata import (
     BENCHMARK_SUITE,
     get_all_functions,
     get_bounds,
     get_function_info,
     get_function_list,
+    get_provenance,
     query_functions,
 )
+from .problems import (
+    ConstrainedProblem,
+    MultiObjectiveProblem,
+    Problem,
+    ScalarProblem,
+    get_problem,
+    list_problems,
+)
+from .provenance import Provenance
 from .tracking import BudgetExhausted, TrackedFunction
 from .utils import (
     calculate_distance_to_optimum,
@@ -177,6 +237,7 @@ from .visualization import (
     plot_benchmark_summary,
     plot_convergence,
     plot_data_profile,
+    plot_fixed_budget,
     plot_function_2d,
     plot_function_3d,
     plot_performance_profile,
@@ -311,6 +372,30 @@ __all__ = [
     "analysis",
     "TrackedFunction",
     "BudgetExhausted",
+    # 0.5.0: one interface for every problem, provenance, audits, instances, baselines
+    "problems",
+    "provenance",
+    "audit",
+    "instances",
+    "baselines",
+    "Problem",
+    "ScalarProblem",
+    "ConstrainedProblem",
+    "MultiObjectiveProblem",
+    "get_problem",
+    "list_problems",
+    "Provenance",
+    "get_provenance",
+    "audit_problem",
+    "InstanceSpec",
+    "make_instance",
+    "load_results",
+    "generators",
+    "GNBG",
+    "random_gnbg",
+    "load_gnbg_mat",
+    "export",
+    "to_iohprofiler",
 ]
 
 if __visualization_available__:
@@ -329,6 +414,7 @@ if __visualization_available__:
             "plot_performance_profile",
             "plot_data_profile",
             "plot_runtime_ecdf",
+            "plot_fixed_budget",
             "COLORMAPS",
         ]
     )

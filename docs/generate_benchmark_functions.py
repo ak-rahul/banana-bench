@@ -1,6 +1,6 @@
 """
 Regenerate docs/BENCHMARK_FUNCTIONS.md from BENCHMARK_SUITE, g_suite.G_SUITE,
-engineering.ENGINEERING_SUITE, multiobjective.ZDT_SUITE/DTLZ_SUITE, and functions.py.
+engineering.ENGINEERING_SUITE, multiobjective.ZDT_SUITE/DTLZ_SUITE/WFG_SUITE, and functions.py.
 
 This is a reusable, idempotent generator (safe to re-run any time), not a one-off
 migration script: BENCHMARK_FUNCTIONS.md is a *derived* view of these registries,
@@ -137,11 +137,21 @@ def _engineering_section(name: str, entry: dict) -> str:
 def _mo_section(name: str, entry: dict) -> str:
     dim = entry["default_dim"]
     dtlz = name in mo.DTLZ_SUITE
+    wfg = name in mo.WFG_SUITE
     lines = [f"### {name}", ""]
-    lines.append(f"**Default Dimension:** {dim}" + (f" (M + k - 1, k = {entry['k']})" if dtlz else ""))
+    if dtlz:
+        dim_note = f" (M + k - 1, k = {entry['k']})"
+    elif wfg:
+        dim_note = f" (k + l, k = {mo.wfg_default_k(3)}, l = {mo.WFG_DEFAULT_L})"
+    else:
+        dim_note = ""
+    lines.append(f"**Default Dimension:** {dim}{dim_note}")
     lines.append(
-        f"**Objectives:** {entry['n_objectives']}" + (" by default (any M >= 2)" if dtlz else "")
+        f"**Objectives:** {entry['n_objectives']}"
+        + (" by default (any M >= 2)" if dtlz or wfg else "")
     )
+    if wfg:
+        lines.append("**Bounds:** variable i in [0, 2i]")
     lines.append(f"**Properties:** {', '.join(entry['properties'])}")
     lines.append("")
     lines.append("#### Description")
@@ -155,6 +165,10 @@ def _mo_section(name: str, entry: dict) -> str:
     if dtlz:
         lines.append(f"x = np.full({dim}, 0.5)")
         lines.append(f"f = mo.{name}(x, n_objectives=3)  # 3 objectives")
+    elif wfg:
+        lines.append(f"x = np.full({dim}, 0.5) * 2 * np.arange(1, {dim + 1})")
+        lines.append(f"f = mo.{name}(x, n_objectives=3)  # 3 objectives")
+        lines.append(f'z = mo.wfg_optimal_solution("{name}", np.full(4, 0.5))  # on the front')
     else:
         lines.append(f"x = np.zeros({dim})")
         lines.append(f"f1, f2 = mo.{name}(x)")
@@ -287,6 +301,31 @@ def generate() -> str:
         )
     lines.append("")
     for name, entry in mo.DTLZ_SUITE.items():
+        lines.append(_mo_section(name, entry))
+
+    lines.append("## Many-Objective Suite (WFG)")
+    lines.append("")
+    lines.append(
+        "The WFG toolkit problems (`wfg1`-`wfg9`; Huband, Hingston, Barone & While 2006) scale "
+        "to any number of objectives M: each function takes `n_objectives` (default 3) and `k` "
+        "position parameters (default 4 for M = 2, else 2(M - 1)); the remaining `l = n - k` "
+        "variables are distance parameters, and variable i ranges over [0, 2i]. Generated from "
+        "`multiobjective.WFG_SUITE`; every formula was cross-checked against pymoo. WFG3's "
+        "front is degenerate by design, but its true front also has a non-degenerate part "
+        "(Ishibuchi, Masuda & Nojima 2016); `get_pareto_front` returns the degenerate part. "
+        "See `bananabench.multiobjective`."
+    )
+    lines.append("")
+    lines.append(f"Total functions: {len(mo.WFG_SUITE)}")
+    lines.append("")
+    lines.append("| Function | Default Dim (M = 3) | Properties |")
+    lines.append("|----------|---------------------|------------|")
+    for name, entry in mo.WFG_SUITE.items():
+        lines.append(
+            f"| [{name}](#{name}) | {entry['default_dim']}D | {', '.join(entry['properties'])} |"
+        )
+    lines.append("")
+    for name, entry in mo.WFG_SUITE.items():
         lines.append(_mo_section(name, entry))
 
     lines.append("## Spelling Aliases")

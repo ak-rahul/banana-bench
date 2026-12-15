@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import importlib.util
 import warnings
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -103,12 +104,12 @@ def _parse_optimal_point(optimal_point):
 
 def plot_function_2d(
     function_name: str,
-    bounds: Optional[List[Tuple[float, float]]] = None,
+    bounds: list[tuple[float, float]] | None = None,
     resolution: int = 100,
     show_optimum: bool = True,
-    figsize: Tuple[int, int] = (10, 8),
+    figsize: tuple[int, int] = (10, 8),
     cmap: str = "viridis",
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Create a 2D contour plot of a benchmark function.
@@ -225,14 +226,14 @@ def plot_function_2d(
 
 def plot_function_3d(
     function_name: str,
-    bounds: Optional[List[Tuple[float, float]]] = None,
+    bounds: list[tuple[float, float]] | None = None,
     resolution: int = 50,
     show_optimum: bool = True,
-    figsize: Tuple[int, int] = (12, 9),
+    figsize: tuple[int, int] = (12, 9),
     cmap: str = "viridis",
     elevation: int = 30,
     azimuth: int = 45,
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Create a 3D surface plot of a benchmark function.
@@ -355,12 +356,12 @@ def plot_function_3d(
 
 
 def plot_convergence(
-    history: Union[List[float], np.ndarray, Dict[str, List]],
-    function_name: Optional[str] = None,
-    known_minimum: Optional[float] = None,
+    history: list[float] | np.ndarray | dict[str, list],
+    function_name: str | None = None,
+    known_minimum: float | None = None,
     log_scale: bool = False,
-    figsize: Tuple[int, int] = (10, 6),
-    save_path: Optional[str] = None,
+    figsize: tuple[int, int] = (10, 6),
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Plot convergence history of an optimization run.
@@ -451,11 +452,11 @@ def plot_convergence(
 def plot_trajectory_2d(
     function_name: str,
     trajectory: np.ndarray,
-    bounds: Optional[List[Tuple[float, float]]] = None,
+    bounds: list[tuple[float, float]] | None = None,
     resolution: int = 50,
-    figsize: Tuple[int, int] = (10, 8),
+    figsize: tuple[int, int] = (10, 8),
     cmap: str = "viridis",
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Plot optimization trajectory on 2D function contour.
@@ -548,10 +549,10 @@ def plot_trajectory_2d(
 
 
 def plot_algorithm_comparison(
-    results: Dict[str, Dict[str, Any]],
+    results: dict[str, dict[str, Any]],
     metric: str = "error",
-    figsize: Tuple[int, int] = (12, 6),
-    save_path: Optional[str] = None,
+    figsize: tuple[int, int] = (12, 6),
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Compare multiple algorithms across benchmark functions.
@@ -633,9 +634,9 @@ def plot_algorithm_comparison(
 
 
 def plot_benchmark_summary(
-    results: List[Dict[str, Any]],
-    figsize: Tuple[int, int] = (14, 10),
-    save_path: Optional[str] = None,
+    results: list[dict[str, Any]],
+    figsize: tuple[int, int] = (14, 10),
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Create a comprehensive summary plot of benchmark results.
@@ -762,12 +763,12 @@ def save_plot(fig, filepath, formats=("png",), dpi=300):
 def plot_search_heatmap(
     function_name: str,
     points: np.ndarray,
-    bounds: Optional[List[Tuple[float, float]]] = None,
+    bounds: list[tuple[float, float]] | None = None,
     bins: int = 20,
     resolution: int = 50,
-    figsize: Tuple[int, int] = (10, 8),
+    figsize: tuple[int, int] = (10, 8),
     cmap: str = "viridis",
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Plot search heatmap showing where an algorithm searched.
@@ -878,12 +879,12 @@ def plot_search_heatmap(
 
 
 def batch_plot_functions(
-    function_names: List[str],
+    function_names: list[str],
     plot_types: Sequence[str] = ("2d", "3d"),
     output_dir: str = "plots",
     formats: Sequence[str] = ("png",),
     **plot_kwargs,
-) -> Dict[str, List[str]]:
+) -> dict[str, list[str]]:
     """
     Generate multiple plots at once.
 
@@ -955,11 +956,11 @@ def batch_plot_functions(
 def animate_trajectory_2d(
     function_name: str,
     trajectory: np.ndarray,
-    bounds: Optional[List[Tuple[float, float]]] = None,
+    bounds: list[tuple[float, float]] | None = None,
     resolution: int = 50,
-    figsize: Tuple[int, int] = (10, 8),
+    figsize: tuple[int, int] = (10, 8),
     cmap: str = "viridis",
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
     fps: int = 10,
     interval: int = 200,
 ):
@@ -1080,13 +1081,13 @@ _SOLVER_STYLES = ["-", "--", "-.", ":"]
 
 def _plot_step_curves(
     x: np.ndarray,
-    curves: Dict[str, np.ndarray],
+    curves: dict[str, np.ndarray],
     xlabel: str,
     ylabel: str,
     title: str,
     log_x: bool,
-    figsize: Tuple[int, int],
-    save_path: Optional[str],
+    figsize: tuple[int, int],
+    save_path: str | None,
 ) -> plt.Figure:
     _check_matplotlib()
     fig, ax = plt.subplots(figsize=figsize)
@@ -1118,11 +1119,11 @@ def _plot_step_curves(
 
 def plot_performance_profile(
     taus: np.ndarray,
-    profiles: Dict[str, np.ndarray],
+    profiles: dict[str, np.ndarray],
     log_scale: bool = True,
     title: str = "Performance Profile",
-    figsize: Tuple[int, int] = (10, 6),
-    save_path: Optional[str] = None,
+    figsize: tuple[int, int] = (10, 6),
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Plot Dolan–Moré performance profiles.
@@ -1155,11 +1156,11 @@ def plot_performance_profile(
 
 def plot_data_profile(
     alphas: np.ndarray,
-    profiles: Dict[str, np.ndarray],
-    tau: Optional[float] = None,
-    title: Optional[str] = None,
-    figsize: Tuple[int, int] = (10, 6),
-    save_path: Optional[str] = None,
+    profiles: dict[str, np.ndarray],
+    tau: float | None = None,
+    title: str | None = None,
+    figsize: tuple[int, int] = (10, 6),
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Plot Moré–Wild data profiles.
@@ -1191,11 +1192,11 @@ def plot_data_profile(
 
 def plot_runtime_ecdf(
     budgets: np.ndarray,
-    ecdfs: Dict[str, np.ndarray],
+    ecdfs: dict[str, np.ndarray],
     per_dimension: bool = True,
     title: str = "Runtime ECDF",
-    figsize: Tuple[int, int] = (10, 6),
-    save_path: Optional[str] = None,
+    figsize: tuple[int, int] = (10, 6),
+    save_path: str | None = None,
 ) -> plt.Figure:
     """
     Plot COCO-style runtime ECDFs on a log budget axis.
@@ -1223,3 +1224,95 @@ def plot_runtime_ecdf(
         figsize=figsize,
         save_path=save_path,
     )
+
+
+def plot_fixed_budget(
+    table: dict[str, dict[str, Any]],
+    quantile_band: tuple[float, float] | None = (0.25, 0.75),
+    log_x: bool = True,
+    log_y: bool = True,
+    title: str = "Fixed-budget results",
+    ylabel: str = "Error (best - known minimum)",
+    figsize: tuple[int, int] = (10, 6),
+    save_path: str | None = None,
+) -> plt.Figure:
+    """
+    Plot fixed-budget curves: the median best-so-far error per budget, one line per algorithm,
+    with a shaded quantile band.
+
+    Parameters
+    ----------
+    table : dict
+        Output of :func:`bananabench.analysis.fixed_budget_from_runners`, or any
+        ``{name: fixed_budget(...) result}`` dict.
+    quantile_band : (float, float) or None, default=(0.25, 0.75)
+        Quantiles to shade between. Both must be among the quantiles the table was computed
+        with. ``None`` draws no band.
+    log_x, log_y : bool, default=True
+        Logarithmic axes. With ``log_y``, values ``<= 0`` (runs that hit the minimum exactly)
+        are drawn at the smallest positive value present, so they stay visible.
+    title, ylabel : str
+    figsize : tuple, default=(10, 6)
+    save_path : str, optional
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+
+    Raises
+    ------
+    ValueError
+        If ``quantile_band`` asks for a quantile the table doesn't have.
+    """
+    _check_matplotlib()
+    fig, ax = plt.subplots(figsize=figsize)
+    curves: list[tuple[str, np.ndarray, np.ndarray, np.ndarray | None]] = []
+    for name, result in table.items():
+        quantiles = result["quantiles"]
+        median = quantiles.get(0.5)
+        if median is None:
+            median = result["mean"]
+        band = None
+        if quantile_band is not None:
+            missing = [q for q in quantile_band if float(q) not in quantiles]
+            if missing:
+                raise ValueError(
+                    f"{name!r} has no {missing} quantile; recompute with those quantiles or pass "
+                    "quantile_band=None."
+                )
+            band = np.vstack([quantiles[float(q)] for q in quantile_band])
+        curves.append((name, np.asarray(result["budgets"], float), np.asarray(median), band))
+
+    floor = None
+    if log_y:
+        positive = [
+            v[np.isfinite(v) & (v > 0)]
+            for _, _, m, b in curves
+            for v in ([m] if b is None else [m, b.ravel()])
+        ]
+        positive_values = np.concatenate(positive) if positive else np.array([])
+        floor = float(positive_values.min()) if positive_values.size else 1.0
+
+    for i, (name, budgets, median, band) in enumerate(curves):
+        color = _SOLVER_COLORS[i % len(_SOLVER_COLORS)]
+        linestyle = _SOLVER_STYLES[(i // len(_SOLVER_COLORS)) % len(_SOLVER_STYLES)]
+        if floor is not None:
+            median = np.where(median > 0, median, floor)
+            band = None if band is None else np.where(band > 0, band, floor)
+        ax.step(budgets, median, where="post", label=name, color=color, linestyle=linestyle, lw=2)
+        if band is not None:
+            ax.fill_between(budgets, band[0], band[1], step="post", color=color, alpha=0.15)
+    if log_x:
+        ax.set_xscale("log")
+    if log_y:
+        ax.set_yscale("log")
+    ax.set_xlabel("Evaluations" + (" (log scale)" if log_x else ""), fontsize=12)
+    ax.set_ylabel(ylabel, fontsize=12)
+    ax.set_title(title, fontsize=14, fontweight="bold")
+    ax.grid(True, alpha=0.3)
+    if curves:
+        ax.legend(fontsize=10, loc="upper right")
+    plt.tight_layout()
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    return fig

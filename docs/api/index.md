@@ -5,6 +5,28 @@ installed code. For a guided tour of the same API, see the [API Reference](../AP
 The benchmark functions themselves (`bananabench.functions`) are documented in the
 [Function Reference](../BENCHMARK_FUNCTIONS.md), with their domains, minima and properties.
 
+## Problems, provenance and audit
+
+```{eval-rst}
+.. automodule:: bananabench.problems
+   :members:
+.. automodule:: bananabench.provenance
+   :members:
+.. automodule:: bananabench.audit
+   :members:
+```
+
+## Instances, generators and baselines
+
+```{eval-rst}
+.. automodule:: bananabench.instances
+   :members:
+.. automodule:: bananabench.generators
+   :members:
+.. automodule:: bananabench.baselines
+   :members:
+```
+
 ## Benchmarking
 
 ```{eval-rst}
@@ -14,10 +36,12 @@ The benchmark functions themselves (`bananabench.functions`) are documented in t
    :members:
 ```
 
-## Analysis
+## Analysis and export
 
 ```{eval-rst}
 .. automodule:: bananabench.analysis
+   :members:
+.. automodule:: bananabench.export
    :members:
 ```
 

@@ -12,6 +12,99 @@ functionality from that history carries forward unchanged.
 
 ## [Unreleased]
 
+### Added
+- New `bananabench.problems` module: one interface for every problem. `Problem` is a
+  named function on a box with `bounds`, `properties` and `provenance`; the
+  subclasses are `ScalarProblem` (`known_minimum`, `optimal_points`),
+  `ConstrainedProblem` (returns `(f, g, h)`) and `MultiObjectiveProblem`
+  (`n_objectives`, `pareto_front(n)`). `get_problem(name, dim=None, suite=None,
+  n_objectives=None)` builds any registered problem and `list_problems(suite=None,
+  kind=None)` lists them. Wrap your own function in a `ScalarProblem` and the
+  runners treat it like a built-in. The name-based APIs are unchanged.
+- New `bananabench.provenance` module and `Provenance` record: `sources`,
+  `cross_checks`, `minimum_status` (`certified`, `proven`, `by-construction`,
+  `analytic`, `documented`, `best-known`, `unknown`) and `notes`. Every shipped
+  problem has one (`metadata.get_provenance(name)` for the scalar suite), built from
+  the sources the docstrings already cite.
+- New `bananabench.audit` module. `audit_problem(problem, n_samples=2000, seed=0,
+  extend=0.0)` runs the project's correctness checks on any problem: finite,
+  deterministic output; every documented minimizer inside the box; `f(x*)` against
+  `known_minimum` at 1e-9; no sampled point (uniform, corners, face centres) below
+  it; a feasible optimum for constrained problems; and, for multi-objective ones, a
+  mutually non-dominated front that no sample dominates. The test suite audits
+  every registered problem with it.
+- New `bananabench.instances` module. `make_instance(problem, instance_id,
+  rotate=False, offset=False, split="train")` builds COCO-style instances
+  `f(R(x - o) + x*) + c` with the minimum still known exactly. Instances are
+  deterministic and algorithm-independent, and the `train` and `test` streams never
+  overlap, so you can tune on one and report on the other. Only functions whose
+  minimum is provably global on all of R^n are allowed
+  (`INSTANCE_SAFE_FUNCTIONS`, each with its proof in
+  `metadata.GLOBAL_MINIMUM_PROOFS`); `force=True` for your own.
+- `BenchmarkRunner(instances=...)` accepts `True` or an `InstanceSpec(rotate,
+  offset, split, ids)`: run `r` uses instance `r`, and results carry `instance` and
+  `split`.
+- `BenchmarkRunner` and `MOBenchmarkRunner` accept `Problem` objects as well as
+  names. A problem with no known minimum is scored on `best_cost`, with
+  `error=None`, instead of failing.
+- `runner.metadata()` and a `<name>.meta.json` sidecar written by `save_results`
+  (`metadata=False` to skip it). It records the package, NumPy and Python versions,
+  platform, time, seed, runs, budget, verification and instance settings, and each
+  problem's provenance. `load_results(path)` reads results and sidecar back, and the
+  `*_from_runners` analysis functions accept plain result lists, so an analysis can
+  be reproduced from saved files.
+- New `bananabench.baselines` module: `random_search` and `one_plus_one_es`, a
+  (1+1)-ES with the 1/5th success rule that restarts when its step size collapses.
+  Both are budget-aware and reproducible under the runner's seeds.
+- New `bananabench.generators` module with the GNBG generator (Gandomi, Omidvar,
+  Salgotra & Deb 2023). `GNBG(...)` builds a landscape from explicit parameters,
+  validated, with its minimum known by construction. `random_gnbg(dim,
+  n_components, seed, split)` draws instances from held-out train/test streams.
+  `load_gnbg_mat(path)` reads an official competition instance (SciPy needed) and
+  checks its stored optimum against the formula. The 24 official files carry no
+  licence, so they aren't bundled.
+- New `bananabench.export` module. `to_iohprofiler(runs, directory)` writes traced
+  runs in the IOHprofiler format (JSON meta files plus `.dat` traces), one folder
+  per algorithm, ready for IOHanalyzer.
+- Fixed-budget analysis: `analysis.best_so_far_at`, `fixed_budget` and
+  `fixed_budget_from_runners` report the error distribution after each budget, and
+  `visualization.plot_fixed_budget` plots medians with quantile bands.
+- WFG1–WFG9 (Huband, Hingston, Barone & While 2006) in `multiobjective`, for any
+  number of objectives: `wfg1(x, n_objectives=3, k=None)` ... `wfg9`, registered in
+  `WFG_SUITE` and `MO_SUITE`, so the CLI and `MOBenchmarkRunner` run them.
+  `wfg_optimal_solution` builds Pareto-optimal solutions, `get_pareto_front`
+  derives their fronts, and the formulas were cross-checked against pymoo. Defaults
+  follow pymoo: `k = 4` for two objectives, else `2(M - 1)`, and `l = 20`.
+  `SCALABLE_OBJECTIVE_SUITE` lists DTLZ and WFG.
+- CLI: `--info` prints each problem's provenance. `--audit NAME` runs
+  `audit_problem` (`--samples`, `--seed`, `--output` for a JSON report) and exits
+  with status 1 if a check fails.
+- `G_SUITE` and `ENGINEERING_SUITE` entries have `bounds`, transcribed from the
+  CEC 2006 report and each problem's source and cross-checked; a test checks every
+  documented optimum lies inside its box.
+- Traced runs record `trace_best_x`, the best point seen, in JSON output.
+- Examples 15–20: problems and provenance, instances and splits, GNBG,
+  IOHprofiler export, fixed-budget analysis, and WFG.
+
+### Changed
+- `compare_algorithms` shows `N/A` for the error of a problem with no known
+  minimum instead of raising `KeyError`.
+- `get_mo_n_objectives` rejects a non-integer or smaller-than-2 `n_objectives` for
+  the scalable suites.
+- WFG variables are normalised as `0.35 + (z - 0.35 * 2i) / 2i`, which equals the
+  paper's `z / 2i` up to rounding but is exactly 0.35 at the documented optimum.
+  With plain division (as in pymoo) WFG1's front is out of reach in floating
+  point at the default sizes: its `y^0.02` bias turns a one-ulp miss into an
+  objective error of about 0.07.
+- Type hints use built-in generics and `X | None` throughout (ruff `UP` rules now
+  enforced).
+
+### Fixed
+- The DTLZ5/6 docs now say that with four or more objectives their true fronts are
+  not fully degenerate (Ishibuchi, Masuda & Nojima 2016), so `get_pareto_front`
+  returns only the degenerate part; the same holds for the new WFG3 with three or
+  more objectives. The provenance notes record it.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added

@@ -5,7 +5,7 @@ This module provides 3D surface plots and contour plots using Plotly,
 allowing for interactive exploration of the fitness landscapes.
 """
 
-from typing import Callable, Tuple
+from collections.abc import Callable
 
 import numpy as np
 
@@ -19,9 +19,9 @@ except ImportError:
 
 def _generate_grid(
     func: Callable[[np.ndarray], float],
-    bounds: Tuple[Tuple[float, float], Tuple[float, float]],
+    bounds: tuple[tuple[float, float], tuple[float, float]],
     resolution: int = 100,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Generate X, Y, Z grid for plotting."""
     x = np.linspace(bounds[0][0], bounds[0][1], resolution)
     y = np.linspace(bounds[1][0], bounds[1][1], resolution)
@@ -37,7 +37,7 @@ def _generate_grid(
 
 def plot_surface_interactive(
     func: Callable[[np.ndarray], float],
-    bounds: Tuple[Tuple[float, float], Tuple[float, float]],
+    bounds: tuple[tuple[float, float], tuple[float, float]],
     resolution: int = 100,
     title: str = "Function Surface",
     log_scale: bool = False,
@@ -102,7 +102,7 @@ def plot_surface_interactive(
 
 def plot_contour_interactive(
     func: Callable[[np.ndarray], float],
-    bounds: Tuple[Tuple[float, float], Tuple[float, float]],
+    bounds: tuple[tuple[float, float], tuple[float, float]],
     resolution: int = 100,
     title: str = "Function Contour",
     log_scale: bool = False,

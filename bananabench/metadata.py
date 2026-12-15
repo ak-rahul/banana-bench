@@ -10,15 +10,16 @@ References
     Unconstrained Global Optimization. University of the Philippines Diliman.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
 from . import functions as _f
+from .provenance import Provenance
 from .utils import _format_value
 
 # Complete metadata for all benchmark functions
-BENCHMARK_SUITE: Dict[str, Any] = {
+BENCHMARK_SUITE: dict[str, Any] = {
     # High-dimensional multimodal functions
     "ackley": {
         "function": _f.ackley,
@@ -556,7 +557,7 @@ BENCHMARK_SUITE: Dict[str, Any] = {
         "properties": ["discontinuous", "non-differentiable", "non-separable", "multimodal"],
         "bounds": [(12, 60)],
         "default_dim": 4,
-        "known_minimum": 2.7e-12,
+        "known_minimum": 2.7008571488865134e-12,
         "optimal_point": [16, 19, 43, 49],
     },
     # Functions previously missing from BENCHMARK_SUITE
@@ -820,7 +821,7 @@ def get_function_list():
 # only asserted when derivable from the formula or established in the cited
 # literature). ``scalable`` has no opposite tag
 # (its absence just means fixed-dimension), so it's handled separately below.
-_QUERY_AXES: Dict[str, Tuple[str, str]] = {
+_QUERY_AXES: dict[str, tuple[str, str]] = {
     "continuous": ("continuous", "discontinuous"),
     "differentiable": ("differentiable", "non-differentiable"),
     "separable": ("separable", "non-separable"),
@@ -830,13 +831,13 @@ _QUERY_AXES: Dict[str, Tuple[str, str]] = {
 
 
 def query_functions(
-    separable: Optional[bool] = None,
-    scalable: Optional[bool] = None,
-    differentiable: Optional[bool] = None,
-    continuous: Optional[bool] = None,
-    unimodal: Optional[bool] = None,
-    convex: Optional[bool] = None,
-) -> List[str]:
+    separable: bool | None = None,
+    scalable: bool | None = None,
+    differentiable: bool | None = None,
+    continuous: bool | None = None,
+    unimodal: bool | None = None,
+    convex: bool | None = None,
+) -> list[str]:
     """
     Find function names matching a combination of mathematical properties.
 
@@ -899,3 +900,172 @@ def query_functions(
             matches.append(name)
 
     return matches
+
+
+# ---------------------------------------------------------------------------
+# Provenance (0.5.0): where each function comes from and how its minimum is known
+# ---------------------------------------------------------------------------
+
+_MVF = (
+    "Adorio, E. P. (2005). MVF - Multivariate Test Functions Library in C for Unconstrained "
+    "Global Optimization. University of the Philippines Diliman."
+)
+_SFU = (
+    "Surjanovic, S. & Bingham, D. (2013). Virtual Library of Simulation Experiments: "
+    "https://www.sfu.ca/~ssurjano/"
+)
+_MGH = (
+    "Moré, J. J., Garbow, B. S. & Hillstrom, K. E. (1981). Testing Unconstrained Optimization "
+    "Software. ACM TOMS 7(1), 17-41."
+)
+_VANARET = (
+    "Vanaret, C., Gotteland, J.-B., Durand, N. & Alliot, J.-M. (2020). Certified Global Minima "
+    "for a Benchmark of Difficult Optimization Problems. arXiv:2003.09867."
+)
+_POLISHED = "Minimum polished from the documented minimizer and pinned to 1e-9 relative (0.4.0)."
+
+# Per-function departures from the default record (MVF as the source, minimum documented
+# at the documented minimizer). Every entry restates something the repository already
+# documents (docstrings, CHANGELOG); nothing here is a new claim.
+_PROVENANCE_OVERRIDES: dict[str, dict[str, Any]] = {
+    "michalewicz": {
+        "cross_checks": (_VANARET,),
+        "minimum_status": "certified",
+        "notes": "Certified minimizer and value for n = 10 (Vanaret et al., Table 6).",
+    },
+    "eggholder": {
+        "cross_checks": (_VANARET,),
+        "minimum_status": "certified",
+        "notes": "Certified for n = 2 (Vanaret et al., Table 6).",
+    },
+    "holzman1": {
+        "sources": (_MGH + " Problem 11 (Gulf R&D).",),
+        "cross_checks": (
+            "SciPy global-optimization benchmark `Gulf`",
+            "Burkardt, J. TEST_OPT",
+        ),
+        "notes": "The MVF transcription had four errors; ported from MGH since 0.4.0.",
+    },
+    "watson": {
+        "sources": (_MVF, _MGH + " Function 20."),
+        "minimum_status": "best-known",
+        "notes": "No minimizer recorded; the value is the literature's, rounded.",
+    },
+    "step2": {
+        "sources": ("De Jong, K. A. (1975). PhD thesis, University of Michigan. Function F3.",),
+        "cross_checks": ("Baeck, T. reference implementation f_3.c",),
+        "notes": "Minimum 0 on the corner plateau x_i in [-5.12, -5), not 30 at the origin.",
+    },
+    "plateau": {
+        "sources": (_MVF, "De Jong, K. A. (1975). Function F3."),
+        "cross_checks": ("Baeck, T. reference implementation f_3.c",),
+        "notes": "Minimum 0 on the corner plateau x_i in [-5.12, -5), not 30 at the origin.",
+    },
+    "hartman6": {
+        "cross_checks": (_SFU,),
+        "notes": "MVF's C table has p[2][1] = 0.1415; its prose and sfu.ca give 0.1451. "
+        + _POLISHED,
+    },
+    "powell": {
+        "cross_checks": (_SFU,),
+        "notes": "MVF's stated optimal point is wrong; the minimum is 0 at the origin.",
+    },
+    "neumaier_perm": {"notes": "Implemented from the squared outer sum; MVF's C code differs."},
+    "neumaier_perm0": {"notes": "Implemented from the squared outer sum; MVF's C code differs."},
+    "shekel2": {
+        "notes": "De Jong's F5 in its standard symmetric form; MVF's C code differs. " + _POLISHED,
+    },
+    "langerman": {
+        "minimum_status": "best-known",
+        "notes": "No minimizer recorded; the value is the literature's.",
+    },
+    "xor": {
+        "minimum_status": "best-known",
+        "notes": "No minimizer recorded; the value is the literature's.",
+    },
+    "stretched_v": {"notes": "No minimizer recorded."},
+    "lennard_jones": {
+        "minimum_status": "proven",
+        "notes": "At the default 6 coordinates (2 atoms) the minimum is the pair potential's "
+        "-1 at distance 2^(1/6); no minimizer is recorded because it isn't unique.",
+    },
+}
+
+# The 18 minima corrected to full precision in 0.4.0 (CHANGELOG [0.4.0], Fixed).
+for _name in (
+    "branin",
+    "branin2",
+    "camel6",
+    "chichinadze",
+    "hartman3",
+    "hosaki",
+    "mccormick",
+    "paviani",
+    "schwefel2_26",
+    "shekel4_5",
+    "shekel4_7",
+    "shekel4_10",
+    "shubert",
+    "zettl",
+):
+    _PROVENANCE_OVERRIDES.setdefault(_name, {}).setdefault("notes", _POLISHED)
+
+
+#: Functions whose documented minimum is the global minimum over all of R^n, not just over
+#: the box, each with the one-line argument that proves it. Shifted and rotated instances
+#: (``bananabench.instances``) evaluate a function outside its box, so only these are safe
+#: to transform. Each also gets ``minimum_status="proven"``. tests/test_instances.py backs
+#: every argument numerically by sampling far outside the box.
+GLOBAL_MINIMUM_PROOFS: dict[str, str] = {
+    "sphere": "A sum of squares, zero only at 0.",
+    "sphere2": "A sum of squares of partial sums, zero only at 0.",
+    "sum_squares": "A positively weighted sum of squares, zero only at 0.",
+    "hyperellipsoid": "A positively weighted sum of squares, zero only at 0.",
+    "schwefel1_2": "A sum of squares of partial sums, zero only at 0.",
+    "schwefel2_21": "max |x_i| >= 0, zero only at 0.",
+    "schwefel2_22": "sum |x_i| + prod |x_i| >= 0, zero only at 0.",
+    "rosenbrock": "A sum of squares, zero only at x = 1.",
+    "rosenbrock_ext1": "A sum of squares, zero only at x = 1.",
+    "rosenbrock_ext2": "A sum of squares, zero only at x = 1.",
+    "powell": "A sum of squares and fourth powers, zero at 0.",
+    "rastrigin": "Each term x^2 + 10(1 - cos 2 pi x) is >= 0, zero only at x = 0.",
+    "ackley": "-20 exp(-0.2 sqrt(mean x^2)) >= -20 and -exp(mean cos 2 pi x) >= -e, "
+    "both tight only at 0, so f >= 0.",
+    "griewank": "sum x^2 / 4000 >= 0 and prod cos(x_i / sqrt(i)) <= 1, so f >= 0, zero at 0.",
+    "levy": "Every term is a product of non-negative factors or a squared sine, zero at x = 1.",
+    "step": "Each (floor(x_i) + 0.5)^2 >= 0.25, tight on x_i in [-1, 1), so f >= 0.25 n.",
+    "booth": "A sum of squares, zero only at (1, 3).",
+    "beale": "A sum of squares, zero at (3, 0.5).",
+    "leon": "A sum of squares, zero only at (1, 1).",
+    "matyas": "A positive definite quadratic form (eigenvalues 0.02 and 0.5), zero only at 0.",
+    "camel3": "Minimizing over x2 (x2 = -x1/2) leaves t(1.75 - 1.05 t + t^2/6) with t = x1^2, "
+    "whose quadratic factor has negative discriminant, so f >= 0, zero only at 0.",
+    "easom": "|cos x1 cos x2| <= 1 and the exponential is <= 1, so f >= -1, tight only at "
+    "(pi, pi).",
+    "bohachevsky1": "The cosine terms total at least -0.7, so f >= x1^2 + 2 x2^2 >= 0, zero at 0.",
+    "bohachevsky2": "The cosine term is at least -0.3, so f >= x1^2 + 2 x2^2 >= 0, zero at 0.",
+    "schaffer1": "sin^2 >= 0 and the denominator is >= 1, so f >= 0.5 - 0.5 = 0, zero only at 0.",
+}
+
+
+def get_provenance(name: str) -> Provenance:
+    """
+    Provenance record of a scalar benchmark function.
+
+    The default is MVF (Adorio 2005) as the source, with the minimum documented at the
+    documented minimizer. Functions with their own primary source, independent cross-checks,
+    a certified minimum or a caveat override it.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` isn't in ``BENCHMARK_SUITE``.
+    """
+    get_function_info(name)  # validates the name
+    record: dict[str, Any] = {"sources": (_MVF,), "minimum_status": "documented"}
+    record.update(_PROVENANCE_OVERRIDES.get(name, {}))
+    if name in GLOBAL_MINIMUM_PROOFS:
+        proof = "Global on R^n: " + GLOBAL_MINIMUM_PROOFS[name]
+        record["minimum_status"] = "proven"
+        record["notes"] = f"{record['notes']} {proof}" if record.get("notes") else proof
+    return Provenance(**record)

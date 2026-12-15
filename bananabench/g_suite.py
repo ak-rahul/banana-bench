@@ -17,18 +17,24 @@ g20 is a known exception: the technical report itself states that its listed
 has ever been verified for this problem. Its known_minimum should be treated
 as indicative, not a target a solver is expected to reach exactly.
 
-``G_SUITE`` is a lightweight registry (function, dim, constraint counts, known
-minimum) for tools that need to enumerate/introspect the suite (the CLI,
-docs generator) without hand-parsing docstrings. It's deliberately smaller
-than ``metadata.BENCHMARK_SUITE`` -- no ``bounds``/``optimal_point``/
-``properties`` fields -- since those vary in shape per problem (some g-suite
-problems have no box bounds at all) in ways that don't fit that schema
-cleanly; see each function's own docstring for bounds and the optimal point.
+``G_SUITE`` is a lightweight registry (function, dim, bounds, constraint counts,
+known minimum) for tools that need to enumerate/introspect the suite (the CLI,
+docs generator, ``problems.get_problem``) without hand-parsing docstrings.
 ``n_inequality``/``n_equality`` were cross-checked by calling every function
 and measuring the actual returned array lengths, not just transcribed.
+
+Box bounds (added in 0.5.0) come from the CEC 2006 report as implemented in
+pagmo's ``cec2006`` and were cross-checked against SACOBRA-Py's independent
+``gCOP``. The two agree everywhere except where SACOBRA-Py deliberately departs:
+it raises three lower bounds slightly above 0 (g02 to 1e-16, g08 to 1e-5, g14 to
+1e-6) to avoid the singularities those objectives have at 0, and it narrows g17's
+box in a variant its own comment calls "simplified, only for debugging". SACOBRA-Py
+doesn't implement g20, so g20's box rests on pagmo alone. Note that g02, g08 and g14
+can be non-finite on the boundary of their box, as in the report.
 """
 
-from typing import Callable, Dict, List, Tuple, TypedDict
+from collections.abc import Callable
+from typing import NotRequired, TypedDict
 
 import numpy as np
 
@@ -850,14 +856,15 @@ def g23(x: np.ndarray):
 
 
 class _GEntry(TypedDict):
-    function: Callable[[np.ndarray], Tuple[float, np.ndarray, np.ndarray]]
+    function: Callable[[np.ndarray], tuple[float, np.ndarray, np.ndarray]]
     dim: int
     n_inequality: int
     n_equality: int
     known_minimum: float
+    bounds: NotRequired[list[tuple[float, float]]]
 
 
-G_SUITE: Dict[str, _GEntry] = {
+G_SUITE: dict[str, _GEntry] = {
     "g01": {"function": g01, "dim": 13, "n_inequality": 9, "n_equality": 0, "known_minimum": -15.0},
     "g02": {
         "function": g02,
@@ -1011,6 +1018,61 @@ G_SUITE: Dict[str, _GEntry] = {
 }
 
 
-def get_g_function_list() -> List[str]:
+# (lower, upper) per variable; see the module docstring for the sources.
+def _box(lower: list[float], upper: list[float]) -> list[tuple[float, float]]:
+    return [(float(lo), float(hi)) for lo, hi in zip(lower, upper, strict=True)]
+
+
+_G_BOUNDS: dict[str, list[tuple[float, float]]] = {
+    "g01": _box([0.0] * 13, [1.0] * 9 + [100.0] * 3 + [1.0]),
+    "g02": _box([0.0] * 20, [10.0] * 20),
+    "g03": _box([0.0] * 10, [1.0] * 10),
+    "g04": _box([78, 33, 27, 27, 27], [102, 45, 45, 45, 45]),
+    "g05": _box([0, 0, -0.55, -0.55], [1200, 1200, 0.55, 0.55]),
+    "g06": _box([13, 0], [100, 100]),
+    "g07": _box([-10.0] * 10, [10.0] * 10),
+    "g08": _box([0, 0], [10, 10]),
+    "g09": _box([-10.0] * 7, [10.0] * 7),
+    "g10": _box(
+        [100, 1000, 1000, 10, 10, 10, 10, 10],
+        [10000, 10000, 10000, 1000, 1000, 1000, 1000, 1000],
+    ),
+    "g11": _box([-1, -1], [1, 1]),
+    "g12": _box([0, 0, 0], [10, 10, 10]),
+    "g13": _box([-2.3, -2.3, -3.2, -3.2, -3.2], [2.3, 2.3, 3.2, 3.2, 3.2]),
+    "g14": _box([0.0] * 10, [10.0] * 10),
+    "g15": _box([0, 0, 0], [10, 10, 10]),
+    "g16": _box([704.4148, 68.6, 0, 193, 25], [906.3855, 288.88, 134.75, 287.0966, 84.1988]),
+    "g17": _box([0, 0, 340, 340, -1000, 0], [400, 1000, 420, 420, 1000, 0.5236]),
+    "g18": _box([-10.0] * 8 + [0.0], [10.0] * 8 + [20.0]),
+    "g19": _box([0.0] * 15, [10.0] * 15),
+    "g20": _box([0.0] * 24, [10.0] * 24),
+    "g21": _box([0, 0, 0, 100, 6.3, 5.9, 4.5], [1000, 40, 40, 300, 6.7, 6.4, 6.25]),
+    "g22": _box(
+        [0.0] * 7 + [100, 100, 100.01, 100, 100, 0, 0, 0, 0.01, 0.01] + [-4.7] * 5,
+        [20000, 1e6, 1e6, 1e6, 4e7, 4e7, 4e7, 299.99, 399.99, 300, 400, 600, 500, 500, 500, 300]
+        + [400]
+        + [6.25] * 5,
+    ),
+    "g23": _box([0.0] * 8 + [0.01], [300, 300, 100, 200, 100, 300, 100, 200, 0.03]),
+    "g24": _box([0, 0], [3, 4]),
+}
+
+for _name, _bounds in _G_BOUNDS.items():
+    G_SUITE[_name]["bounds"] = _bounds
+
+#: Shared provenance of the suite (``problems.get_problem`` attaches it).
+G_SUITE_SOURCE = (
+    "Liang, J. J., Runarsson, T. P., Mezura-Montes, E., Clerc, M., Suganthan, P. N., "
+    "Coello Coello, C. A. & Deb, K. (2006). Problem Definitions and Evaluation Criteria for "
+    "the CEC 2006 Special Session on Constrained Real-Parameter Optimization."
+)
+G_SUITE_CROSS_CHECKS = (
+    "pagmo2 cec2006 (formulas where they overlap, bounds)",
+    "SACOBRA-Py gCOP (bounds)",
+)
+
+
+def get_g_function_list() -> list[str]:
     """Return the names of every function in ``G_SUITE``."""
     return list(G_SUITE.keys())

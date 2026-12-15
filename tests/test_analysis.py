@@ -20,7 +20,8 @@ from bananabench.analysis import (
     runtime_ecdf,
     statistical_comparison,
 )
-from bananabench.benchmarking import BenchmarkRunner
+from bananabench.benchmarking import BenchmarkRunner, load_results
+from bananabench.instances import InstanceSpec
 
 
 def _random_search(func, bounds, seed=0, **kwargs):
@@ -407,3 +408,169 @@ class TestCenterBias:
         values = [info["function"](rng.uniform(low, high) + shift) for _ in range(2000)]
         values.append(info["function"](high + shift))
         assert min(values) >= info["known_minimum"] - 1e-6 * max(1.0, abs(info["known_minimum"]))
+
+
+class TestResultListAdapters:
+    """The adapters read saved results (``load_results``) as well as runners."""
+
+    @pytest.fixture
+    def saved(self, tmp_path):
+        rows = []
+        for search, name in ((_shrinking_search, "Fast"), (_random_search, "Slow")):
+            runner = BenchmarkRunner(
+                search,
+                name,
+                n_runs=2,
+                seed=0,
+                max_evals=400,
+                record_trace=True,
+                verbose=False,
+                show_progress=False,
+            )
+            runner.run_suite(functions=["sphere"], dimensions={"sphere": 2})
+            path = tmp_path / f"{name}.json"
+            runner.save_results(path, format="json")
+            rows.extend(load_results(path)[0])
+        return rows
+
+    def test_one_list_is_split_by_algorithm(self, saved):
+        histories, f_opt, _ = histories_from_runners([saved])
+        assert set(histories) == {"Fast", "Slow"}
+        assert f_opt["sphere#2"] == 0.0
+
+    def test_ert_from_saved_results(self, saved):
+        ert = ert_from_runners([saved], target=1e-2)
+        assert ert["Fast"]["sphere"] < ert["Slow"]["sphere"]
+
+    def test_a_single_dict_is_rejected(self):
+        with pytest.raises(TypeError, match="single result dict"):
+            histories_from_runners([{"function": "sphere"}])
+
+    def test_unknown_minimum_becomes_nan(self):
+        rows = [
+            {
+                "algorithm": "A",
+                "function": "mystery",
+                "run": 1,
+                "dimension": 2,
+                "first_cost": 1.0,
+                "known_minimum": None,
+                "trace": [[1, 1.0]],
+            }
+        ]
+        _, f_opt, _ = histories_from_runners([rows])
+        assert np.isnan(f_opt["mystery#1"])
+
+
+class TestFixedBudget:
+    TRACE = [[1, 9.0], [4, 3.0], [10, 1.0]]
+
+    @pytest.mark.parametrize(
+        "budget,expected", [(1, 9.0), (3, 9.0), (4, 3.0), (9.5, 3.0), (10, 1.0), (1e6, 1.0)]
+    )
+    def test_best_so_far_at(self, budget, expected):
+        assert analysis.best_so_far_at(self.TRACE, budget) == expected
+
+    def test_before_the_first_evaluation_is_nan(self):
+        assert np.isnan(analysis.best_so_far_at(self.TRACE, 0.5))
+        assert np.isnan(analysis.best_so_far_at([], 10))
+
+    def test_non_finite_values_are_skipped(self):
+        assert analysis.best_so_far_at([[1, np.inf], [2, 5.0]], 2) == 5.0
+        assert analysis.best_so_far_at([[1, np.inf]], 2) == np.inf
+
+    def test_hand_computed_statistics(self):
+        # Run 1 reaches 4 then 1 by evaluation 3; run 2 stops at 2 after one evaluation.
+        res = analysis.fixed_budget(
+            [[[1, 4.0], [3, 1.0]], [[1, 2.0]]], budgets=[1, 3], quantiles=(0.0, 0.5, 1.0)
+        )
+        assert res["values"].tolist() == [[4.0, 1.0], [2.0, 2.0]]
+        assert res["mean"].tolist() == [3.0, 1.5]
+        assert res["quantiles"][0.0].tolist() == [2.0, 1.0]
+        assert res["quantiles"][0.5].tolist() == [3.0, 1.5]
+        assert res["quantiles"][1.0].tolist() == [4.0, 2.0]
+        assert res["n_runs"] == 2
+
+    def test_per_run_offsets(self):
+        # Two instances with different minima: errors, not raw values, compare.
+        res = analysis.fixed_budget([[[1, 11.0]], [[1, 3.0]]], budgets=[1], f_opt=[10.0, 2.0])
+        assert res["values"].ravel().tolist() == [1.0, 1.0]
+        scalar = analysis.fixed_budget([[[1, 11.0]]], budgets=[1], f_opt=10.0)
+        assert scalar["mean"].tolist() == [1.0]
+
+    def test_budget_before_any_evaluation(self):
+        res = analysis.fixed_budget([[[5, 1.0]], [[2, 3.0]]], budgets=[1, 3])
+        assert np.isnan(res["mean"][0])
+        assert res["mean"][1] == 3.0
+
+    @pytest.mark.parametrize(
+        "kwargs,match",
+        [
+            ({"traces": [], "budgets": [1]}, "at least one trace"),
+            ({"traces": [[[1, 1.0]]], "budgets": []}, "budgets"),
+            ({"traces": [[[1, 1.0]]], "budgets": [1], "quantiles": (1.5,)}, "quantiles"),
+        ],
+    )
+    def test_validation(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            analysis.fixed_budget(**kwargs)
+
+    def _runners(self, **kwargs):
+        runners = []
+        for search, name in ((_shrinking_search, "Fast"), (_random_search, "Slow")):
+            runner = BenchmarkRunner(
+                search,
+                name,
+                n_runs=3,
+                seed=0,
+                max_evals=300,
+                record_trace=True,
+                verbose=False,
+                show_progress=False,
+                **kwargs,
+            )
+            runner.run_suite(functions=["sphere"], dimensions={"sphere": 2})
+            runners.append(runner)
+        return runners
+
+    def test_from_runners_default_budgets(self):
+        table = analysis.fixed_budget_from_runners(self._runners(), "sphere")
+        assert set(table) == {"Fast", "Slow"}
+        budgets = table["Fast"]["budgets"]
+        assert budgets[0] == 1 and budgets[-1] == 300
+        assert np.all(np.diff(budgets) > 0)
+        # Best-so-far never gets worse with more budget.
+        assert np.all(np.diff(table["Fast"]["mean"]) <= 0)
+        assert table["Fast"]["mean"][-1] < table["Slow"]["mean"][-1]
+
+    def test_from_runners_uses_each_runs_minimum(self):
+        runners = self._runners(instances=InstanceSpec(offset=True))
+        table = analysis.fixed_budget_from_runners(runners, "sphere", budgets=[300])
+        raw = analysis.fixed_budget_from_runners(runners, "sphere", budgets=[300], error=False)
+        minima = [r["known_minimum"] for r in runners[0].results]
+        assert len(set(minima)) == 3
+        np.testing.assert_allclose(
+            table["Fast"]["values"].ravel(), raw["Fast"]["values"].ravel() - minima
+        )
+        assert np.all(table["Fast"]["values"] >= 0)
+
+    def test_from_runners_needs_traces(self):
+        runner = BenchmarkRunner(_random_search, "NoTrace", max_evals=10, verbose=False)
+        runner.run_suite(functions=["sphere"])
+        with pytest.raises(ValueError, match="record_trace"):
+            analysis.fixed_budget_from_runners([runner], "sphere")
+
+    def test_from_runners_without_minimum_needs_error_false(self):
+        rows = [
+            {
+                "algorithm": "A",
+                "function": "mystery",
+                "known_minimum": None,
+                "n_evals": 2,
+                "trace": [[1, 5.0], [2, 4.0]],
+            }
+        ]
+        with pytest.raises(ValueError, match="error=False"):
+            analysis.fixed_budget_from_runners([rows], "mystery")
+        table = analysis.fixed_budget_from_runners([rows], "mystery", error=False)
+        assert table["A"]["mean"].tolist() == [5.0, 4.0]

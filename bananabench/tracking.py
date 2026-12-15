@@ -24,7 +24,8 @@ improvements rather than the number of evaluations.
 License: MIT
 """
 
-from typing import Any, Callable, List, Optional, Tuple
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -91,7 +92,7 @@ class TrackedFunction:
     def __init__(
         self,
         func: Callable[[np.ndarray], Any],
-        max_evals: Optional[int] = None,
+        max_evals: int | None = None,
         record_trace: bool = True,
     ) -> None:
         if max_evals is not None and max_evals < 1:
@@ -105,12 +106,12 @@ class TrackedFunction:
         """Forget all evaluations, the best point and the trace."""
         self.n_evals = 0
         self.best_f = float("inf")
-        self.best_x: Optional[np.ndarray] = None
-        self.first_f: Optional[float] = None
-        self._trace: List[Tuple[int, float]] = []
+        self.best_x: np.ndarray | None = None
+        self.first_f: float | None = None
+        self._trace: list[tuple[int, float]] = []
 
     @property
-    def budget_left(self) -> Optional[int]:
+    def budget_left(self) -> int | None:
         """Evaluations remaining, or ``None`` when there is no budget."""
         if self.max_evals is None:
             return None

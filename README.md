@@ -29,9 +29,15 @@ Full documentation is published at **[banana-bench.readthedocs.io](https://banan
 - **Constrained Suites**: The complete CEC2006 G-suite (`g01`-`g24`) and four classic
   engineering design problems (`spring_design`, `pressure_vessel`, `welded_beam`, `gear_train`),
   plus Deb's feasibility rule (`feasibility_compare`) for ranking constrained results.
-- **Multi- and Many-Objective Suites**: ZDT1-4 and ZDT6, plus DTLZ1-7 for any number of
-  objectives, with true Pareto fronts, Das-Dennis reference points, IGD, and exact hypervolume in
+- **Multi- and Many-Objective Suites**: ZDT1-4 and ZDT6, plus DTLZ1-7 and WFG1-9 for any number
+  of objectives, with true Pareto fronts, Das-Dennis reference points, IGD, and exact hypervolume in
   any number of objectives, all scored by `MOBenchmarkRunner`.
+- **One Problem Interface, with Provenance**: every function is a `Problem` that knows its
+  bounds, known minimum and where that minimum comes from (certified, proven, by construction,
+  documented...). Wrap your own function the same way, and run the project's own correctness
+  checks on it with `audit_problem` (or `banana-bench --audit NAME`).
+- **Instances and Generators**: COCO-style shifted, rotated and offset instances with held-out
+  train/test splits, and the GNBG landscape generator, all with minima known exactly.
 - **Rich Metadata**: Access bounds, dimensions, known minima programmatically, and query
   functions by property (`query_functions(separable=False, unimodal=False)`).
 - **Wrappers & CEC-Style Composition**: Noise, shift, rotation, and CEC 2017/2020-style
@@ -39,13 +45,17 @@ Full documentation is published at **[banana-bench.readthedocs.io](https://banan
 - **Fair Benchmarking**: `BenchmarkRunner` counts every evaluation, enforces evaluation budgets
   (`max_evals=lambda d: 1000 * d`), and re-checks each reported result against `f(best_x)`, serial
   or parallel.
+- **Reproducible Results**: saved results carry a metadata sidecar (versions, seeds, budgets,
+  provenance), reload with `load_results`, and export to IOHanalyzer with `to_iohprofiler`.
 - **Performance Analysis**: Dolan-More performance profiles, More-Wild data profiles, expected
-  running time and COCO-style runtime ECDFs, Friedman / Wilcoxon-Holm significance tests, and
-  Kudela's center-bias test, which catches optimizers that only do well because most classic
-  functions have their optimum at the center of the box (`bananabench.analysis`).
+  running time, COCO-style runtime ECDFs, fixed-budget analysis, Friedman / Wilcoxon-Holm
+  significance tests, and Kudela's center-bias test, which catches optimizers that only do well
+  because most classic functions have their optimum at the center of the box
+  (`bananabench.analysis`).
 - **Visualization**: 2D/3D plots, convergence tracking, heatmaps, and profile/ECDF plots
   (Matplotlib or Plotly).
-- **Command-Line Interface**: `banana-bench --list`, `--info`, and `--function` across every suite.
+- **Command-Line Interface**: `banana-bench --list`, `--info`, `--audit`, and `--function` across
+  every suite.
 - **Minimal Core Dependencies**: Only NumPy is required; everything else is optional.
 
 ## 📦 Installation
