@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "banana-bench"
-version = "0.4.0"
+version = "0.5.0"
 description = "A collection of 70+ standard mathematical benchmark functions for testing and evaluating optimization algorithms."
 readme = "README.md"
 requires-python = ">=3.11"

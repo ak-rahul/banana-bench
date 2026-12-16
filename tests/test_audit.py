@@ -59,6 +59,42 @@ class TestScalarChecks:
         assert report["minimum_value"].status == "fail"
         assert not report.passed
 
+    def test_nan_at_the_minimizer_fails(self):
+        """max() drops a NaN deviation, so a NaN at x* once reported a pass."""
+
+        def nan_at_one(x):
+            return float("nan") if np.allclose(x, 1.0) else float(np.sum((x - 1) ** 2))
+
+        p = ScalarProblem(
+            "bad",
+            nan_at_one,
+            [(-5, 5)],
+            dim=2,
+            known_minimum=0.0,
+            optimal_points=[1, 1],
+            provenance=_DOCUMENTED,
+        )
+        check = audit_problem(p, n_samples=10)["minimum_value"]
+        assert check.status == "fail" and "nan" in check.message
+
+    def test_minimizer_that_raises_is_reported(self):
+        def raises_at_zero(x):
+            if not np.any(x):
+                raise ArithmeticError("singular")
+            return float(np.sum(x**2))
+
+        p = ScalarProblem(
+            "raises",
+            raises_at_zero,
+            [(-5, 5)],
+            dim=2,
+            known_minimum=0.0,
+            optimal_points=[0, 0],
+            provenance=_DOCUMENTED,
+        )
+        check = audit_problem(p, n_samples=10)["minimum_value"]
+        assert check.status == "fail" and "singular" in check.message
+
     def test_rounded_best_known_minimum_only_warns(self):
         p = _sphere(known_minimum=1e-6)
         p.provenance = Provenance(sources=("test",), minimum_status="best-known")

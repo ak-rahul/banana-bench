@@ -12,6 +12,8 @@ functionality from that history carries forward unchanged.
 
 ## [Unreleased]
 
+## [0.5.0] - Unreleased
+
 ### Added
 - New `bananabench.problems` module: one interface for every problem. `Problem` is a
   named function on a box with `bounds`, `properties` and `provenance`; the
@@ -35,8 +37,9 @@ functionality from that history carries forward unchanged.
   deterministic output; every documented minimizer inside the box; `f(x*)` against
   `known_minimum` at 1e-9; no sampled point (uniform, corners, face centres) below
   it; a feasible optimum for constrained problems; and, for multi-objective ones, a
-  mutually non-dominated front that no sample dominates. The test suite audits
-  every registered problem with it.
+  mutually non-dominated front that no sample dominates. A documented minimizer
+  that evaluates to NaN or raises fails the check. The test suite audits every
+  registered problem with it.
 - New `bananabench.instances` module. `make_instance(problem, instance_id,
   rotate=False, offset=False, split="train")` builds COCO-style instances
   `f(R(x - o) + x*) + c` with the minimum still known exactly. Instances are
@@ -50,10 +53,16 @@ functionality from that history carries forward unchanged.
 - `BenchmarkRunner(instances=...)` accepts `True` or an `InstanceSpec(rotate,
   offset, split, ids)`: run `r` uses instance `r`, and results carry `instance` and
   `split`. An instance built with `make_instance` and passed in directly is
-  reported the same way, under its base function's name.
+  reported the same way, under its base function's name. An `InstanceSpec` with
+  fewer `ids` than `n_runs` is refused when the runner is built.
 - `BenchmarkRunner` and `MOBenchmarkRunner` accept `Problem` objects as well as
   names. A problem with no known minimum is scored on `best_cost`, with
-  `error=None`, instead of failing.
+  `error=None`, instead of failing. A dimension, size or objective count the
+  problem can't take (including a problem whose own `dim` differs from the one
+  asked for) fails that function with `status="invalid_problem"` and the suite
+  carries on. Every run whose problem was built, failed runs included, carries the
+  problem's own `known_minimum`, so analysis of traced runs never looks it up in
+  the registry.
 - `runner.metadata()` and a `<name>.meta.json` sidecar written by `save_results`
   (`metadata=False` to skip it). It records the package, NumPy and Python versions,
   platform, time, seed, runs, budget, verification and instance settings, and each
@@ -83,8 +92,12 @@ functionality from that history carries forward unchanged.
   number of objectives: `wfg1(x, n_objectives=3, k=None)` ... `wfg9`, registered in
   `WFG_SUITE` and `MO_SUITE`, so the CLI and `MOBenchmarkRunner` run them.
   `wfg_optimal_solution` builds Pareto-optimal solutions, `get_pareto_front`
-  derives their fronts, and the formulas were cross-checked against pymoo. Defaults
-  follow pymoo: `k = 4` for two objectives, else `2(M - 1)`, and `l = 20`.
+  derives their fronts, and the formulas were cross-checked against pymoo (every
+  function agrees to 4e-15 relative at M = 2, 3, 5 on random points, and the
+  fronts agree with pymoo's Pareto-optimal sets). WFG2's front is built from the
+  exact `x_1` intervals where its disc shape sets a new record low, so no returned
+  point is dominated. Defaults follow pymoo: `k = 4` for two objectives, else
+  `2(M - 1)`, and `l = 20`.
   `SCALABLE_OBJECTIVE_SUITE` lists DTLZ and WFG.
 - CLI: `--info` prints each problem's provenance. `--audit NAME` runs
   `audit_problem` (`--samples`, `--seed`, `--output` for a JSON report) and exits
@@ -120,6 +133,15 @@ functionality from that history carries forward unchanged.
   `ert_from_runners`), and repeated keys, as from calling `run_suite` twice, get a
   `~2`, `~3`... suffix. Their error for runs without traces says that CSV files
   store none.
+- `center_bias_test` scores each function against its minimum at the dimension
+  run, not the default dimension's. At Kudela's dimension 30 it used
+  `schwefel2_26`'s dimension-10 minimum (-4189.8 instead of -12569.5) and `step`'s
+  (2.5 instead of 7.5), pulling both ratios toward 1. A function with no known
+  minimum at that dimension is refused before anything runs.
+- `statistical_comparison` treats each dimension of a function run at several as
+  its own data set (`"<function>/d<dim>"`), as the `*_from_runners` functions do,
+  instead of averaging the dimensions together before ranking. Runs whose problem
+  couldn't be built are left out instead of counting as tied data sets.
 - The DTLZ5/6 docs now say that with four or more objectives their true fronts are
   not fully degenerate (Ishibuchi, Masuda & Nojima 2016), so `get_pareto_front`
   returns only the degenerate part; the same holds for the new WFG3 with three or

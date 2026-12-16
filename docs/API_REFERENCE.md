@@ -54,8 +54,8 @@ BenchmarkRunner(
   behavior).
 - `instances`: Run on problem instances instead of the plain functions. `True` shifts the optimum;
   `InstanceSpec(rotate=False, offset=False, split="train", ids=None, margin=0.2)` also rotates
-  and offsets, and picks the split. Run `r` uses instance `r` unless `ids` says otherwise. See
-  `instances` below.
+  and offsets, and picks the split. Run `r` uses instance `r` unless `ids` says otherwise; `ids`
+  needs at least `n_runs` entries, checked when the runner is built. See `instances` below.
 
 Whatever `verify` is set to, a `best_x` without exactly `dim` entries, or containing NaN or inf, and
 a `best_cost` that isn't a finite number, give `status="invalid_result"` instead of a score. A
@@ -63,11 +63,13 @@ a `best_cost` that isn't a finite number, give `status="invalid_result"` instead
 isn't comparable with in-bounds results. `print_summary` warns about such runs.
 
 **Per-run result keys** (`runner.results`): `function`, `dimension`, `algorithm`, `run`, `status`
-(`success`, `budget_exhausted`, `failed`, `invalid_result`, `exception`, `bounds_error`),
+(`success`, `budget_exhausted`, `failed`, `invalid_result`, `invalid_problem`, `exception`),
 `success`, `best_cost`, `reported_cost`, `cost_mismatch`, `out_of_bounds`, `known_minimum`, `error`,
 `distance_to_optimum`, `n_evals`, `max_evals`, `time`, with `record_trace` also `trace`,
 `trace_best_x` and `first_cost`, and with `instances` also `instance` and `split`. Failed runs
-carry only the keys that apply. For a problem with no known minimum, `error` and
+carry only the keys that apply; `known_minimum` is on every run whose problem could be built.
+`invalid_problem` means the problem couldn't be built at the requested dimension (or instance),
+and fails that function only. For a problem with no known minimum, `error` and
 `distance_to_optimum` are `None` and runs are compared on `best_cost`.
 
 #### Methods
@@ -196,7 +198,9 @@ Run the algorithm across multiple multi-objective problems.
 `time`. If your algorithm raises for a given function, that function's dict instead carries
 `status="exception"`, `success=False`, and `error_message` — one failing function doesn't abort
 the rest of the suite. An `F` that isn't `(n_points, n_objectives)`, an `X` that doesn't match it,
-or non-finite objective values give `status="invalid_result"` with an `error_message`.
+or non-finite objective values give `status="invalid_result"` with an `error_message`. A size or
+objective count the problem can't take, such as a DTLZ dimension below `n_objectives` or a ZDT
+problem asked for three objectives, gives `status="invalid_problem"` for that function only.
 
 **`run_single(function_name, dim=None, reference_point=None, **kwargs)`**
 
@@ -264,6 +268,8 @@ beyond NumPy; `generators.load_gnbg_mat` needs SciPy. `plotly_viz` degrades grac
   - Average ranks, the Friedman test with the Iman–Davenport correction, and the Nemenyi critical
     difference (3 or more algorithms).
   - Pairwise Wilcoxon signed-rank tests with Holm's correction.
+  - Each function is one data set; a function run at several dimensions gives one per dimension
+    (`"<function>/d<dim>"`).
   - Returns structured results plus a text `report`.
 - `center_bias_test(algorithm, functions=None, dim=None, n_runs=20, max_evals=None,
   shift_fraction=0.1, threshold=10.0, seed=None, **kwargs) -> dict`: Kudela's (2022) test for

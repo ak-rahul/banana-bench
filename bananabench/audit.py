@@ -39,6 +39,7 @@ from typing import Any
 import numpy as np
 
 from .problems import ConstrainedProblem, MultiObjectiveProblem, Problem, ScalarProblem, get_problem
+from .utils import _format_value
 
 __all__ = ["AuditCheck", "AuditReport", "audit_problem"]
 
@@ -208,12 +209,29 @@ def _check_minimum_value(
     worst = 0.0
     infeasible = 0
     for point in problem.optimal_points:
-        if isinstance(problem, ConstrainedProblem):
-            value = problem.evaluate(point)[0]
-            if not problem.is_feasible(point, tol=feasibility_tol):
-                infeasible += 1
-        else:
-            value = problem.evaluate(point)
+        # Report, don't raise: a minimizer that fails to evaluate fails this check only.
+        try:
+            if isinstance(problem, ConstrainedProblem):
+                value = float(problem.evaluate(point)[0])
+                if not problem.is_feasible(point, tol=feasibility_tol):
+                    infeasible += 1
+            else:
+                value = float(problem.evaluate(point))
+        except Exception as e:
+            return AuditCheck(
+                "minimum_value",
+                "fail",
+                f"evaluating a documented minimizer raised: {e}",
+                {"max_deviation": float("nan"), "tolerance": tol},
+            )
+        if not np.isfinite(value):
+            # max() would drop a NaN deviation (nan > x is False) and report a pass.
+            return AuditCheck(
+                "minimum_value",
+                "fail",
+                f"f(x*) is {value} at a documented minimizer",
+                {"max_deviation": float("nan"), "tolerance": tol},
+            )
         worst = max(worst, abs(value - f_star))
     details = {"max_deviation": worst, "tolerance": tol}
     soft = not _exact(problem)
@@ -308,7 +326,8 @@ def _undercut_verdict(
             return AuditCheck(
                 "no_undercut",
                 "fail",
-                f"a sampled point reaches {values[best]:.10g}, below known_minimum {f_star:.10g}",
+                f"a sampled point reaches {_format_value(values[best], precision=10)}, "
+                f"below known_minimum {_format_value(f_star, precision=10)}",
                 details,
             )
     message = f"no sample in the {region} beats known_minimum"

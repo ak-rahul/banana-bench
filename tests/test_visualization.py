@@ -277,6 +277,16 @@ class TestFixedBudgetPlot:
         assert np.all(np.asarray(y)[np.isfinite(y)] > 0)
         plt.close(fig)
 
+    def test_budgets_before_any_evaluation_are_left_blank(self):
+        """NaN > 0 is False, so a NaN median was once drawn at the best error."""
+        from bananabench.analysis import fixed_budget
+
+        table = {"A": fixed_budget([[[2, 4.0], [3, 1.0]]], budgets=[1, 2, 3])}
+        fig = plot_fixed_budget(table, quantile_band=None)
+        y = np.asarray(fig.axes[0].get_lines()[0].get_ydata(), dtype=float)
+        assert np.isnan(y[0]) and y[1:].tolist() == [4.0, 1.0]
+        plt.close(fig)
+
     def test_linear_axes_without_band(self):
         fig = plot_fixed_budget(self._table(), quantile_band=None, log_x=False, log_y=False)
         ax = fig.axes[0]

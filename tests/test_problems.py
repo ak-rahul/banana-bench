@@ -1,6 +1,7 @@
 """
-Tests for bananabench.problems and bananabench.provenance: the Problem classes, the
-cross-suite registry, and the provenance attached to every shipped problem.
+Tests for bananabench.problems: the Problem classes, the cross-suite registry, and the
+provenance attached to every shipped problem (the Provenance record itself is tested in
+test_provenance.py).
 """
 
 import numpy as np
@@ -21,7 +22,7 @@ from bananabench.problems import (
     get_problem,
     list_problems,
 )
-from bananabench.provenance import MINIMUM_STATUSES, Provenance
+from bananabench.provenance import MINIMUM_STATUSES
 
 pytestmark = pytest.mark.filterwarnings("ignore:maxmod is deprecated:DeprecationWarning")
 
@@ -101,31 +102,6 @@ _PAGMO_BEST_KNOWN = {
     ],
     "g24": [2.32952019747762, 3.17849307411774],
 }
-
-
-class TestProvenance:
-    def test_defaults_and_dict(self):
-        p = Provenance()
-        assert p.minimum_status == "unknown"
-        assert p.to_dict() == {
-            "sources": [],
-            "cross_checks": [],
-            "minimum_status": "unknown",
-            "notes": "",
-        }
-
-    def test_string_sources_become_tuples(self):
-        p = Provenance(sources="A paper", cross_checks=["B", "C"])
-        assert p.sources == ("A paper",) and p.cross_checks == ("B", "C")
-
-    def test_rejects_unknown_status(self):
-        with pytest.raises(ValueError, match="minimum_status"):
-            Provenance(minimum_status="pretty-sure")
-
-    def test_replace_keeps_the_rest(self):
-        p = Provenance(sources=("A",), minimum_status="proven")
-        q = p.replace(notes="caveat")
-        assert q.sources == ("A",) and q.minimum_status == "proven" and q.notes == "caveat"
 
 
 class TestScalarProblem:

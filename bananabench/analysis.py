@@ -459,6 +459,10 @@ def _multi_dimension_functions(result_sets: Sequence[Any]) -> set[str]:
     dims: dict[str, set[int]] = {}
     for result_set in result_sets:
         for r in result_set.results:
+            # An invalid_problem run records the dimension that was asked for and
+            # couldn't be built; it must not split a function into a phantom data set.
+            if r.get("status") == "invalid_problem":
+                continue
             if r.get("dimension") is not None:
                 dims.setdefault(str(r["function"]), set()).add(int(r["dimension"]))
     return {name for name, found in dims.items() if len(found) > 1}
@@ -483,6 +487,26 @@ def _run_keys(results: Sequence[Mapping[str, Any]], multi_dim: set[str]) -> list
         seen[key] = seen.get(key, 0) + 1
         keys.append(key if seen[key] == 1 else f"{key}~{seen[key]}")
     return keys
+
+
+def _run_known_minimum(r: Mapping[str, Any]) -> float | None:
+    """A run's known minimum: its own ``known_minimum``, or for results saved before 0.5.0
+    (whose failed runs have no such key) the registry problem's at the run's dimension.
+
+    ``get_problem`` knows which minima hold at a dimension: sphere's at any, schwefel2_26's
+    scaled, michalewicz's only at its documented ones. The raw registry entry is only right
+    at ``default_dim``.
+    """
+    if "known_minimum" in r:
+        return None if r["known_minimum"] is None else float(r["known_minimum"])
+    from .problems import get_problem
+
+    try:
+        problem = get_problem(str(r["function"]), r.get("dimension"), suite="scalar")
+    except (KeyError, TypeError, ValueError):
+        return None  # not a registry function, or not at this dimension
+    known = getattr(problem, "known_minimum", None)
+    return None if known is None else float(known)
 
 
 def histories_from_runners(
@@ -529,13 +553,9 @@ def histories_from_runners(
                 float(r["first_cost"]) if r.get("first_cost") is not None else np.nan,
                 np.asarray(r["trace"], dtype=float).reshape(-1, 2),
             )
-            if "known_minimum" in r:
-                # None (no known minimum) becomes NaN: no run reaches a NaN target.
-                f_opt[key] = np.nan if r["known_minimum"] is None else float(r["known_minimum"])
-            else:
-                from .metadata import get_function_info
-
-                f_opt[key] = float(get_function_info(r["function"])["known_minimum"])
+            # None (no known minimum) becomes NaN: no run reaches a NaN target.
+            known = _run_known_minimum(r)
+            f_opt[key] = np.nan if known is None else known
             dims[key] = int(r["dimension"])
         if not runs:
             raise ValueError(
@@ -769,6 +789,8 @@ def fixed_budget_from_runners(
                 continue
             if dim is not None and r.get("dimension") != dim:
                 continue
+            if r.get("status") == "invalid_problem":
+                continue  # never built, so never run: neither traced nor untraced
             if r.get("trace") is None:
                 n_untraced += 1
                 continue
@@ -801,11 +823,12 @@ def fixed_budget_from_runners(
     for name, runs in per_algorithm.items():
         offsets = None
         if error:
-            if any(r.get("known_minimum") is None for r in runs):
+            minima = [_run_known_minimum(r) for r in runs]
+            if any(m is None for m in minima):
                 raise ValueError(
                     f"{function!r} has runs without a known minimum; pass error=False."
                 )
-            offsets = [float(r["known_minimum"]) for r in runs]
+            offsets = [m for m in minima if m is not None]  # all of them, after the check
         table[name] = fixed_budget(
             [r["trace"] for r in runs], budget_values, f_opt=offsets, quantiles=quantiles
         )
@@ -837,12 +860,20 @@ def _holm(p_values: Sequence[float]) -> np.ndarray:
     return adjusted
 
 
-def _per_function_metric(runner: "BenchmarkRunner", metric: str) -> dict[str, float]:
+def _per_function_metric(
+    runner: "BenchmarkRunner", metric: str, multi_dim: set[str]
+) -> dict[str, float]:
+    """Mean ``metric`` per function, keyed ``"<function>/d<dim>"`` when it spans dimensions."""
     by_function: dict[str, list[float]] = {}
     for r in runner.results:
-        by_function.setdefault(r["function"], [])
+        if r.get("status") == "invalid_problem":
+            continue  # never built, so it ran nowhere: not a data set
+        label = str(r["function"])
+        if label in multi_dim and r.get("dimension") is not None:
+            label = f"{label}/d{int(r['dimension'])}"
+        by_function.setdefault(label, [])
         if r.get("success") and metric in r and r[metric] is not None:
-            by_function[r["function"]].append(float(r[metric]))
+            by_function[label].append(float(r[metric]))
     return {fn: (float(np.mean(v)) if v else np.inf) for fn, v in by_function.items()}
 
 
@@ -856,7 +887,10 @@ def statistical_comparison(
 
     Each algorithm is summarized per function by the mean of ``metric`` over
     its successful runs (a function with no successful run counts as ``inf``,
-    i.e. the worst). Functions are the "data sets" of Demšar's procedure.
+    i.e. the worst). Functions are the "data sets" of Demšar's procedure; a
+    function run at several dimensions gives one data set per dimension,
+    labelled ``"<function>/d<dim>"``. Runs whose problem couldn't be built
+    (``status="invalid_problem"``) are left out.
 
     - **Friedman test** (three or more algorithms) on per-function ranks, with
       the Iman–Davenport F correction Demšar recommends, average ranks, and the
@@ -902,7 +936,8 @@ def statistical_comparison(
     if len(set(names)) != len(names):
         raise ValueError("Every runner needs a distinct algorithm_name.")
 
-    metrics = [_per_function_metric(r, metric) for r in runners]
+    multi_dim = _multi_dimension_functions(runners)
+    metrics = [_per_function_metric(r, metric, multi_dim) for r in runners]
     functions = sorted(set.intersection(*(set(m) for m in metrics)))
     if not functions:
         raise ValueError("The runners share no benchmarked function.")
@@ -1116,6 +1151,20 @@ def center_bias_test(
     names = list(functions) if functions is not None else list(CENTER_BIAS_FUNCTIONS)
     if not names:
         raise ValueError("center_bias_test needs at least one function.")
+    from .problems import get_problem
+
+    # The minimum at the dimension actually run: the registry's is the default
+    # dimension's, which for schwefel2_26 or step at dim 30 is off by thousands.
+    # Checked for every function before anything runs.
+    known_minima: dict[str, float] = {}
+    for name in names:
+        d = dim or get_function_info(name)["default_dim"]
+        known = getattr(get_problem(name, d, suite="scalar"), "known_minimum", None)
+        if known is None:
+            raise ValueError(
+                f"{name!r} has no known minimum at dim={d}; center_bias_test needs one."
+            )
+        known_minima[name] = float(known)
     rng = np.random.default_rng(seed)
     run_seeds = [int(v) for v in rng.integers(0, 2**31 - 1, size=n_runs)]
 
@@ -1148,7 +1197,7 @@ def center_bias_test(
         def shifted_func(x: Any, _f: Any = base, _s: Any = shift) -> float:
             return _f(np.asarray(x, dtype=float) + _s)
 
-        known_min = float(info["known_minimum"])
+        known_min = known_minima[name]
         unshifted[name] = mean_error(base, bounds, known_min, budget)
         shifted[name] = mean_error(shifted_func, bounds, known_min, budget)
         ratios[name] = shifted[name] / unshifted[name]

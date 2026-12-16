@@ -400,7 +400,8 @@ result['pairwise']             # per-pair p-values, Holm-adjusted p-values, and 
 ```
 
 Each algorithm is summarized per function by its mean `metric` over successful runs. A function
-with no successful run ranks it last. Use `metric='n_evals'` or `metric='time'` to compare cost
+with no successful run ranks it last. A function run at several dimensions counts as one data set
+per dimension, labelled `"<function>/d<dim>"`. Use `metric='n_evals'` or `metric='time'` to compare cost
 instead of quality.
 
 ### Testing for Center Bias
@@ -645,7 +646,9 @@ successful runs.
 ### Many-Objective Problems (DTLZ)
 
 DTLZ problems take the number of objectives as a parameter. Set it on the runner. ZDT problems stay
-bi-objective, and asking for more raises `ValueError`.
+bi-objective: with `n_objectives` set to anything but 2, a ZDT problem in the suite fails with
+`status="invalid_problem"` and the rest of the suite runs. An `n_objectives` no problem can take
+(below 2, or not an integer) raises when the runner is created.
 
 ```python
 runner = MOBenchmarkRunner(random_search_mo, algorithm_name='RandomSearch',

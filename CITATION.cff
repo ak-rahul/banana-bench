@@ -4,7 +4,7 @@ authors:
   - family-names: "Rahul"
     given-names: "AK"
 title: "banana-bench: A Python Package for Optimization Algorithm Evaluation"
-version: 0.4.0
+version: 0.5.0
 date-released: 2026-12-07
 url: "https://github.com/ak-rahul/banana-bench"
 repository-code: "https://github.com/ak-rahul/banana-bench"

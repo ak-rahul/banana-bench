@@ -4,6 +4,8 @@ suite (dtlz1-dtlz7), the WFG suite (wfg1-wfg9), and the Pareto-front /
 quality-indicator utilities.
 """
 
+import itertools
+
 import numpy as np
 import pytest
 
@@ -485,6 +487,22 @@ class TestWFGOptimalSolutions:
             f = mo.get_mo_function(name, m)(mo.wfg_optimal_solution(name, positions, m))
             assert np.sum((f / _scale(m)) ** 2) == pytest.approx(1.0, abs=1e-12)
 
+    @pytest.mark.parametrize("name", _CONCAVE_WFG)
+    def test_corner_positions_lie_on_the_sphere(self, name):
+        """At the all-zero position WFG8's optimal distance values are ~0.35^50 ~ 1e-23.
+        The 0.35-exact normalisation once cancelled them to 0, which put the optimum
+        0.88 off the front (sum (f/2m)^2 = 1.56)."""
+        k = mo.wfg_default_k(3)
+        for corner in itertools.product((0.0, 1.0), repeat=k):
+            f = mo.get_mo_function(name, 3)(mo.wfg_optimal_solution(name, np.array(corner), 3))
+            assert np.sum((f / _scale(3)) ** 2) == pytest.approx(1.0, abs=1e-12), corner
+
+    def test_normalisation_keeps_tiny_values(self):
+        z = np.array([1e-22, 3e-20, 0.35 * 6, 0.7, 2e-300, 0.35 * 12])
+        y, _, _ = mo._wfg_setup(z, 2, 2, "wfg4")
+        np.testing.assert_allclose(y[[0, 1, 3, 4]], z[[0, 1, 3, 4]] / _scale(6)[[0, 1, 3, 4]])
+        assert y[2] == 0.35 and y[5] == 0.35  # exact at the optimum, where division misses
+
     @pytest.mark.parametrize("name", ["wfg1", "wfg3"])
     @pytest.mark.parametrize("m", [2, 3, 4])
     def test_are_not_dominated_by_the_front(self, name, m):
@@ -599,6 +617,35 @@ class TestWFGParetoFront:
     def test_wfg2_front_is_disconnected(self):
         front = mo.get_pareto_front("wfg2", n_points=400, n_objectives=2)
         assert np.max(np.diff(front[:, 0])) > 0.1
+
+    @pytest.mark.parametrize("m", [2, 3])
+    def test_wfg2_front_has_no_dominated_point(self, m):
+        """Filtering a grid kept points that finer samples dominate (by up to 7e-3 at
+        M = 3). Every front point must survive a dense sample of the optimal surface."""
+        rng = np.random.default_rng(5)
+        k = mo.wfg_default_k(m)
+        f = mo.get_mo_function("wfg2", m)
+        surface = np.array(
+            [f(mo.wfg_optimal_solution("wfg2", p, m)) for p in rng.random((4000, k))]
+        )
+        front = mo.get_pareto_front("wfg2", 300, m)
+        dominated = [np.any(np.all(surface <= q - 1e-9, axis=1)) for q in front]
+        assert not any(dominated)
+
+    def test_wfg2_optimal_x1_are_the_record_lows_of_disc(self):
+        # x1 is optimal iff disc(x1) beats disc at every smaller x1 (the other objectives
+        # all grow with x1). Check the intervals against that rule on a fine grid.
+        x = np.linspace(0.0, 1.0, 200_001)
+        d = mo._shape_disc(x)
+        record = np.concatenate([[True], d[1:] < np.minimum.accumulate(d)[:-1]])
+        inside = np.zeros_like(x, dtype=bool)
+        for a, b in mo._wfg2_pareto_intervals():
+            inside |= (x > a) & (x <= b)
+        inside[0] = True
+        near_edge = np.zeros_like(x, dtype=bool)
+        for a, b in mo._wfg2_pareto_intervals():
+            near_edge |= (np.abs(x - a) < 1e-5) | (np.abs(x - b) < 1e-5)
+        assert np.array_equal(record[~near_edge], inside[~near_edge])
 
 
 class TestWFGRegistry:

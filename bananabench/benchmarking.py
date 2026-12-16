@@ -34,7 +34,7 @@ from .multiobjective import (
     igd,
     non_dominated_front,
 )
-from .problems import MultiObjectiveProblem, ScalarProblem, get_problem
+from .problems import MultiObjectiveProblem, ScalarProblem, _as_int, get_problem
 from .tracking import BudgetExhausted, TrackedFunction
 from .utils import _format_value, calculate_distance_to_optimum
 
@@ -56,7 +56,7 @@ def _write_results(results: list[dict[str, Any]], filepath: Path, format: str) -
         with open(filepath, "w", newline="") as f:
             if results:
                 # A run mixing successes and failures produces heterogeneous result
-                # dicts (run_single's exception/bounds_error/invalid_result branches
+                # dicts (run_single's exception/invalid_problem/invalid_result branches
                 # return fewer keys than a successful run's), so fieldnames must be
                 # the union across every result, not just the first one's keys --
                 # DictWriter raises ValueError on any row with a key outside
@@ -338,6 +338,17 @@ class BenchmarkRunner:
         self.record_trace = record_trace
         self.verify = verify
         self.instances = _resolve_instances(instances)
+        if (
+            self.instances is not None
+            and self.instances.ids is not None
+            and len(self.instances.ids) < n_runs
+        ):
+            # Checked here, not at run n: a short id list is a setup error that would
+            # otherwise stop run_suite partway through.
+            raise ValueError(
+                f"InstanceSpec.ids has {len(self.instances.ids)} ids, n_runs={n_runs} needs "
+                f"{n_runs}."
+            )
         self.results: list[dict[str, Any]] = []
         self._problems: dict[str, dict[str, Any]] = {}
 
@@ -355,16 +366,20 @@ class BenchmarkRunner:
             get_function_info(function)  # unknown names raise, as before 0.5.0
             try:
                 problem = get_problem(function, dim, suite="scalar")
-            except ValueError as e:
+            except (TypeError, ValueError) as e:
+                # A bad dimension fails this function only, not the whole suite.
                 return function, None, str(e)
             assert isinstance(problem, ScalarProblem)
             return function, problem, None
         if isinstance(function, ScalarProblem):
+            label = getattr(function, "base_name", function.name)
             if dim is not None and dim != function.dim:
-                raise ValueError(
-                    f"dim={dim} doesn't match problem {function.name!r} (dim={function.dim})."
+                return (
+                    label,
+                    None,
+                    f"dim={dim} doesn't match problem {function.name!r} (dim={function.dim}).",
                 )
-            return getattr(function, "base_name", function.name), function, None
+            return label, function, None
         raise TypeError(
             f"Expected a function name or a ScalarProblem, got {type(function).__name__}."
         )
@@ -430,9 +445,22 @@ class BenchmarkRunner:
             }
             if instance is not None:
                 failed.update(instance=int(instance), split=spec.split)
+            elif getattr(function_name, "instance_id", None) is not None:
+                failed.update(
+                    instance=int(function_name.instance_id),  # type: ignore[union-attr]
+                    split=str(getattr(function_name, "split", "train")),
+                )
             return failed
         dim = problem.dim
-        base.update(dimension=dim, algorithm=self.algorithm_name)
+        known_min = problem.known_minimum
+        # Every result, failed runs included, carries the problem's own minimum, so
+        # analysis never has to look it up in the registry (wrong for instances and
+        # other dimensions, missing for user problems).
+        base.update(
+            dimension=dim,
+            algorithm=self.algorithm_name,
+            known_minimum=None if known_min is None else float(known_min),
+        )
         if instance is not None:
             base.update(instance=int(instance), split=spec.split)
         elif getattr(problem, "instance_id", None) is not None:
@@ -443,7 +471,6 @@ class BenchmarkRunner:
                 split=str(getattr(problem, "split", "train")),
             )
         bounds = problem.bounds_list()
-        known_min = problem.known_minimum
 
         budget = _resolve_budget(self.max_evals, dim)
         tracked = TrackedFunction(problem, max_evals=budget, record_trace=self.record_trace)
@@ -540,7 +567,6 @@ class BenchmarkRunner:
             "reported_cost": reported_cost,
             "cost_mismatch": cost_mismatch,
             "out_of_bounds": out_of_bounds,
-            "known_minimum": None if known_min is None else float(known_min),
             "error": None if known_min is None else float(abs(scored_cost - known_min)),
             "distance_to_optimum": float(distance) if distance is not None else None,
             "time": float(elapsed),
@@ -659,10 +685,14 @@ class BenchmarkRunner:
         successful_runs = [r for r in run_results if r["success"]]
         if not successful_runs:
             if self.verbose:
-                print(
-                    f"{func_name:<25} | {'?':>3} | {'FAILED':>12} | "
-                    f"{'N/A':>12} | {'N/A':>12} | {'N/A':>9} | {'N/A':>7}"
-                )
+                if run_results and all(r["status"] == "invalid_problem" for r in run_results):
+                    # Say why: the cause used to be an exception's message.
+                    print(f"{func_name:<25} | INVALID: {run_results[0].get('error_message')}")
+                else:
+                    print(
+                        f"{func_name:<25} | {'?':>3} | {'FAILED':>12} | "
+                        f"{'N/A':>12} | {'N/A':>12} | {'N/A':>9} | {'N/A':>7}"
+                    )
             return {
                 "function": func_name,
                 "algorithm": self.algorithm_name,
@@ -1023,7 +1053,11 @@ class MOBenchmarkRunner:
         self.algorithm_name = algorithm_name or "UnnamedMOAlgorithm"
         self.seed = seed
         self.verbose = verbose
-        self.n_objectives = n_objectives
+        # A runner-wide setting no problem can take is a setup error: raise once here
+        # rather than fail every function quietly as invalid_problem.
+        self.n_objectives = (
+            None if n_objectives is None else _as_int(n_objectives, "n_objectives", 2)
+        )
         self.max_evals = max_evals
         self.verify = verify
         self.results: list[dict[str, Any]] = []
@@ -1095,7 +1129,26 @@ class MOBenchmarkRunner:
         dict
             Result dictionary with IGD, hypervolume, evaluations and timing.
         """
-        problem = self._resolve(function_name, dim)
+        try:
+            problem = self._resolve(function_name, dim)
+        except (TypeError, ValueError) as e:
+            # A bad size or objective count fails this function only, not the suite.
+            # A wrong argument type and an unknown name (KeyError) still raise, as in
+            # BenchmarkRunner.
+            if isinstance(function_name, str):
+                name = function_name
+            elif isinstance(function_name, MultiObjectiveProblem):
+                name = function_name.name
+            else:
+                raise
+            return {
+                "function": name,
+                "dimension": dim,
+                "algorithm": self.algorithm_name,
+                "status": "invalid_problem",
+                "error_message": str(e),
+                "success": False,
+            }
         self._problems[problem.name] = problem.to_dict()
         n_objectives = problem.n_objectives
         func = problem.evaluate
@@ -1256,7 +1309,9 @@ class MOBenchmarkRunner:
             all_results.append(result)
             self.results.append(result)
 
-            if self.verbose:
+            if self.verbose and result["status"] == "invalid_problem":
+                print(f"{result['function']:<10} | INVALID: {result['error_message']}")
+            elif self.verbose:
                 prefix = (
                     f"{result['function']:<10} | {result['dimension']:4d} | "
                     f"{result['n_objectives']:2d} | "

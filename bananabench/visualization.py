@@ -1297,8 +1297,10 @@ def plot_fixed_budget(
         color = _SOLVER_COLORS[i % len(_SOLVER_COLORS)]
         linestyle = _SOLVER_STYLES[(i // len(_SOLVER_COLORS)) % len(_SOLVER_STYLES)]
         if floor is not None:
-            median = np.where(median > 0, median, floor)
-            band = None if band is None else np.where(band > 0, band, floor)
+            # Lift only zeros and negatives onto the log axis. NaN (no run evaluated yet)
+            # stays NaN, so it's left blank instead of drawn as the best error.
+            median = np.where(np.isnan(median) | (median > 0), median, floor)
+            band = None if band is None else np.where(np.isnan(band) | (band > 0), band, floor)
         ax.step(budgets, median, where="post", label=name, color=color, linestyle=linestyle, lw=2)
         if band is not None:
             ax.fill_between(budgets, band[0], band[1], step="post", color=color, alpha=0.15)

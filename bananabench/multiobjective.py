@@ -449,10 +449,13 @@ def _wfg_setup(
     """Validate ``(n_objectives, k)`` against ``x`` and return ``(y, k, l)``.
 
     ``y = z / z_max`` with ``z_max_i = 2i``, the paper's normalisation of the domain
-    ``z_i in [0, 2i]`` onto ``[0, 1]``. It is computed as ``0.35 + (z - 0.35 z_max) / z_max``:
-    the same value up to rounding, but exactly 0.35 at the documented optimum
-    ``z = 0.35 * 2i``. Plain division misses 0.35 by an ulp for some ``i`` (3, 6, 12, 24,
-    ...), and WFG1's ``y^0.02`` bias turns that ulp into an objective error of about 0.07.
+    ``z_i in [0, 2i]`` onto ``[0, 1]``. Within ``1e-6`` of 0.35 it is computed as
+    ``0.35 + (z - 0.35 z_max) / z_max``: the same value up to rounding, but exactly 0.35 at
+    the documented optimum ``z = 0.35 * 2i``. Plain division misses 0.35 by an ulp for some
+    ``i`` (3, 6, 12, 24, ...), and WFG1's ``y^0.02`` bias turns that ulp into an objective
+    error of about 0.07. Everywhere else it is plain division, which keeps tiny values
+    accurate: the shifted form cancels them to 0, and WFG8's optimum at the all-zero
+    position needs distance values near 1e-23 (``0.35^50``).
     """
     m = int(n_objectives)
     if m != n_objectives or m < 2:
@@ -475,7 +478,10 @@ def _wfg_setup(
             f"{name} needs an even number of distance parameters l = n - k, got l={l_}."
         )
     z_max = 2.0 * np.arange(1, n + 1)
-    return _WFG_OPTIMUM_SHIFT + (x - _WFG_OPTIMUM_SHIFT * z_max) / z_max, k, l_
+    y = x / z_max
+    near_optimum = np.abs(y - _WFG_OPTIMUM_SHIFT) < 1e-6
+    shifted = _WFG_OPTIMUM_SHIFT + (x - _WFG_OPTIMUM_SHIFT * z_max) / z_max
+    return np.where(near_optimum, shifted, y), k, l_
 
 
 def _correct_to_01(y: np.ndarray) -> np.ndarray:
@@ -913,6 +919,63 @@ WFG_SUITE: dict[str, _WFGEntry] = {
 }
 
 
+def _bisect(f: Callable[[float], float], lo: float, hi: float) -> float:
+    """A root of ``f`` in ``[lo, hi]``, given a sign change; to machine precision."""
+    f_lo = f(lo)
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if mid in (lo, hi):
+            break
+        f_mid = f(mid)
+        if (f_mid > 0) == (f_lo > 0):
+            lo, f_lo = mid, f_mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _wfg2_pareto_intervals() -> list[tuple[float, float]]:
+    """The ``x_1`` intervals on which WFG2's position is Pareto-optimal.
+
+    Every WFG2 objective but the last carries the factor ``1 - cos(x_1 pi / 2)``, which
+    grows with ``x_1``, and the last is ``disc(x_1)`` alone. So a point is dominated exactly
+    when a smaller ``x_1`` reaches a ``disc`` no higher, whatever the other positions are,
+    and the optimal ``x_1`` are where ``disc`` sets a new record low: ``[0, m_1]`` and
+    ``(a_j, m_j]``, with ``m_j`` the local minima of ``disc`` and ``a_j`` where its next
+    trough comes back down to ``disc(m_{j-1})``. Both are solved by bisection.
+    """
+
+    def slope(x: float) -> float:  # d/dx disc(x) for alpha = beta = 1, A = 5
+        c = np.cos(5.0 * np.pi * x)
+        return float(-(c * c - 5.0 * np.pi * x * np.sin(10.0 * np.pi * x)))
+
+    grid = np.linspace(0.0, 1.0, 20001)
+    d = np.array([slope(x) for x in grid])
+    minima = [
+        _bisect(slope, grid[i], grid[i + 1]) for i in range(grid.size - 1) if d[i] < 0 <= d[i + 1]
+    ]
+    minima.append(1.0)  # disc(1) = 0, the global minimum, at the edge of the domain
+    intervals = [(0.0, minima[0])]
+    for prev, m in zip(minima[:-1], minima[1:], strict=True):
+        level = float(_shape_disc(np.asarray(prev)))
+        peak = prev + float(np.argmax(_shape_disc(np.linspace(prev, m, 2001)))) * (m - prev) / 2000
+        a = _bisect(lambda x: float(_shape_disc(np.asarray(x))) - level, peak, m)
+        intervals.append((a, m))
+    return intervals
+
+
+def _wfg2_pareto_x1(n: int) -> np.ndarray:
+    """About ``n`` Pareto-optimal ``x_1`` values, spread over the intervals by length."""
+    intervals = _wfg2_pareto_intervals()
+    lengths = np.array([b - a for a, b in intervals])
+    # At least one point per interval: its right end m_j, a record low, is always optimal.
+    counts = np.maximum(1, np.round(n * lengths / lengths.sum()).astype(int))
+    parts = [np.linspace(intervals[0][1], 0.0, counts[0])[::-1]]
+    for (a, b), c in zip(intervals[1:], counts[1:], strict=True):
+        parts.append(np.linspace(a, b, c + 1)[1:])  # a_j itself ties disc(m_{j-1}): dominated
+    return np.concatenate(parts)
+
+
 def _wfg_pareto_front(name: str, n_points: int, n_objectives: int) -> np.ndarray:
     m = n_objectives
     scale = 2.0 * np.arange(1, m + 1)
@@ -924,11 +987,15 @@ def _wfg_pareto_front(name: str, n_points: int, n_objectives: int) -> np.ndarray
         # At t_M = 0 the degeneracy constants pin x_2..x_{M-1} to 0.5: a line segment.
         x = np.column_stack([np.linspace(0.0, 1.0, n_points), np.full((n_points, m - 2), 0.5)])
         return scale * _wfg_shape(name, x)
-    # WFG1/2: evaluate the shape on a grid of position values at t_M = 0 and keep the
-    # non-dominated points (WFG2's disc shape makes part of the surface dominated).
+    # WFG1/2: evaluate the shape on a grid of position values at t_M = 0. WFG1's mixed
+    # shape never increases, so its whole surface is optimal; WFG2's x_1 is restricted to
+    # the exact optimal intervals (a grid filter kept points that finer ones dominate).
     per_axis = max(2, int(np.ceil((8 * n_points) ** (1.0 / (m - 1)))))
     axis = np.linspace(0.0, 1.0, per_axis)
-    grid = np.array(list(itertools.product(axis, repeat=m - 1)))
+    # WFG2 keeps about a third of x_1 (its optimal share), as many points as filtering left.
+    first = _wfg2_pareto_x1(max(6, per_axis // 3)) if name == "wfg2" else axis
+    grid = np.array(list(itertools.product(first, *([axis] * (m - 2)))))
+    # Still filtered: boundary values (x_i = 0 or 1) repeat or weakly dominate points.
     return non_dominated_front(scale * _wfg_shape(name, grid))
 
 
@@ -1076,16 +1143,18 @@ def get_pareto_front(name: str, n_points: int = 200, n_objectives: int | None = 
       ``n_points`` of them.
     - DTLZ5/6: ``n_points`` points along the degenerate curve.
     - DTLZ7: the non-dominated subset of a grid on the ``g = 1`` manifold.
-    - WFG1/WFG2: the non-dominated subset of the shape functions evaluated on a grid of
-      position values, with every distance parameter at its optimum.
+    - WFG1/WFG2: the shape functions evaluated on a grid of position values, with every
+      distance parameter at its optimum. WFG1's whole surface is optimal. For WFG2 the
+      first position value is drawn from the exact intervals where ``disc`` sets a new
+      record low, the only values not dominated.
     - WFG3: ``n_points`` points along the line segment its degeneracy constants leave.
+    - WFG4–9: Das–Dennis points mapped onto the scaled sphere ``sum (f_m / 2m)^2 = 1``.
 
     For DTLZ5/6 with four or more objectives and WFG3 with three or more, the returned
     degenerate curve is Pareto-optimal but is only part of the true front, which also has
     a non-degenerate part (Ishibuchi, Masuda & Nojima 2016, "Pareto Fronts of
     Many-Objective Degenerate Test Problems", IEEE TEVC 20(5):807-813). Indicators
     measured against it, such as IGD, ignore that part.
-    - WFG4–9: Das–Dennis points mapped onto the scaled sphere ``sum (f_m / 2m)^2 = 1``.
     """
     if name in DTLZ_SUITE:
         front = _dtlz_pareto_front(name, n_points, get_mo_n_objectives(name, n_objectives))

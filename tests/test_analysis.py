@@ -323,6 +323,29 @@ def _random_search(func, bounds, n=100):
 
 
 class TestCenterBias:
+    def test_minimum_taken_at_the_run_dimension(self):
+        """schwefel2_26's minimum is -418.98 d; the registry's -4189.8 is d = 10's only."""
+        x_star = np.full(3, 420.968746)
+
+        def finds_optimum(func, bounds):
+            return x_star, func(x_star)
+
+        result = analysis.center_bias_test(
+            finds_optimum, functions=["schwefel2_26"], dim=3, n_runs=1, seed=0
+        )
+        assert result["unshifted_error"]["schwefel2_26"] < 1e-6
+
+    def test_function_without_minimum_at_dim_is_refused_up_front(self):
+        calls = []
+
+        def records(func, bounds):
+            calls.append(1)
+            return np.zeros(len(bounds)), func(np.zeros(len(bounds)))
+
+        with pytest.raises(ValueError, match="no known minimum at dim=7"):
+            analysis.center_bias_test(records, functions=["sphere", "michalewicz"], dim=7)
+        assert not calls
+
     def test_center_seeking_algorithm_is_flagged(self):
         result = analysis.center_bias_test(
             _evaluates_center, functions=["sphere", "rastrigin"], n_runs=2, seed=0
@@ -622,6 +645,113 @@ class TestRunKeys:
         histories, _, _ = histories_from_runners([rows])
         assert set(histories["A"]) == set(histories["B"])
         assert len(histories["A"]) == 4
+
+
+class TestFailedTracedRuns:
+    """A failed run keeps its trace; analysis must still find its known minimum."""
+
+    @staticmethod
+    def _runner(problem):
+        calls = {"n": 0}
+
+        def sometimes_fails(func, bounds):
+            calls["n"] += 1
+            x = np.full(len(bounds), 0.5)
+            cost = func(x)
+            if calls["n"] == 2:
+                raise RuntimeError("boom")
+            return x, cost
+
+        runner = BenchmarkRunner(
+            sometimes_fails, "A", n_runs=3, record_trace=True, verbose=False, show_progress=False
+        )
+        runner.run_suite([problem], dimensions={"sphere": 2})
+        assert [r["status"] for r in runner.results] == ["success", "exception", "success"]
+        return runner
+
+    def test_fixed_budget_on_a_registry_function(self):
+        table = analysis.fixed_budget_from_runners([self._runner("sphere")], "sphere", budgets=[1])
+        assert table["A"]["mean"].tolist() == [0.5]
+
+    def test_ert_on_a_user_problem(self):
+        from bananabench.problems import ScalarProblem
+
+        mine = ScalarProblem(
+            "mine", lambda x: float(np.sum(x**2)), [(-1, 1)], dim=2, known_minimum=0.0
+        )
+        ert = ert_from_runners([self._runner(mine)], target=1.0)
+        assert ert["A"]["mine"] == pytest.approx(1.0)
+
+
+class TestStatisticalComparisonDimensions:
+    def test_dimensions_are_separate_data_sets(self):
+        pytest.importorskip("scipy")
+        rows = {
+            name: [
+                {**_row("rastrigin", 1, d, [e]), "algorithm": name, "error": e}
+                for d, e in ((2, e2), (30, e30))
+            ]
+            for name, e2, e30 in (("A", 1.0, 9.0), ("B", 2.0, 8.0))
+        }
+        result = statistical_comparison([rows["A"], rows["B"]])
+        assert result["functions"] == ["rastrigin/d2", "rastrigin/d30"]
+
+    def test_unbuilt_dimension_is_not_a_data_set(self):
+        """An invalid_problem run records the dimension asked for; it must not split the
+        function or add an all-inf tie."""
+        pytest.importorskip("scipy")
+        runners = []
+        for name, errors in (("A", (1.0, 2.0)), ("B", (2.0, 1.0))):
+            ok = [
+                {**_row(fn, 1, 2, [e]), "algorithm": name, "error": e}
+                for fn, e in zip(("branin", "beale"), errors, strict=True)
+            ]
+            bad = {
+                "function": "branin",
+                "dimension": 5,
+                "status": "invalid_problem",
+                "success": False,
+                "algorithm": name,
+            }
+            runners.append([*ok, bad])
+        result = statistical_comparison(runners)
+        assert result["functions"] == ["beale", "branin"]
+
+
+class TestLegacyResultsWithoutKnownMinimum:
+    """Results saved before 0.5.0: failed runs had no known_minimum key."""
+
+    def test_fixed_budget_uses_the_same_lookup(self):
+        ok = _row("sphere", 1, 2, [4.0, 1.0])
+        failed = {**_row("sphere", 2, 2, [3.0]), "success": False, "status": "exception"}
+        del failed["known_minimum"]
+        table = analysis.fixed_budget_from_runners([[ok, failed]], "sphere", budgets=[1])
+        assert table["A"]["mean"].tolist() == [3.5]
+
+    def test_unbuilt_runs_are_not_called_untraced(self):
+        bad = {
+            "function": "michalewicz",
+            "dimension": 7,
+            "status": "invalid_problem",
+            "success": False,
+            "algorithm": "A",
+        }
+        with pytest.raises(ValueError, match="No run on 'michalewicz'"):
+            analysis.fixed_budget_from_runners([[bad]], "michalewicz")
+
+    def test_minimum_taken_at_the_run_dimension(self):
+        rows = [
+            _row("sphere", 1, 2, [1.0]),  # same minimum at every dimension
+            _row("schwefel2_26", 1, 2, [1.0]),  # minimum scales with dimension
+            _row("michalewicz", 1, 7, [1.0]),  # documented at 2, 5 and 10 only
+            _row("not_registered", 1, 2, [1.0]),
+        ]
+        for r in rows:
+            del r["known_minimum"]
+        _, f_opt, _ = histories_from_runners([rows])
+        assert f_opt["sphere#1"] == 0.0
+        assert f_opt["schwefel2_26#1"] == pytest.approx(-837.9657745448674, rel=1e-9)
+        assert np.isnan(f_opt["michalewicz#1"]) and np.isnan(f_opt["not_registered#1"])
 
 
 class TestFixedBudgetSelection:

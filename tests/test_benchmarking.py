@@ -547,9 +547,11 @@ class TestMODTLZ:
         assert result["igd"] < 0.1
 
     def test_zdt_rejects_more_objectives(self):
+        """A runner-wide n_objectives=3 fails ZDT (bi-objective only), not the suite."""
         runner = MOBenchmarkRunner(random_search_mo, verbose=False, n_objectives=3)
-        with pytest.raises(ValueError):
-            runner.run_single("zdt1", dim=5)
+        results = runner.run_suite(["zdt1", "dtlz2"], dimensions={"zdt1": 5})
+        assert [r["status"] for r in results] == ["invalid_problem", "success"]
+        assert results[1]["n_objectives"] == 3
 
 
 class TestMOBudget:
@@ -788,9 +790,48 @@ class TestRunnerWithProblems:
         assert table.index("B ") < table.index("A ")
         assert "N/A" in table
 
-    def test_dimension_mismatch_with_problem(self):
-        with pytest.raises(ValueError, match="doesn't match"):
-            _quiet(zero_optimizer).run_single(get_problem("sphere", 3), dim=4)
+    def test_dimension_mismatch_with_problem_is_one_failed_run(self):
+        result = _quiet(zero_optimizer).run_single(get_problem("sphere", 3), dim=4)
+        assert result["status"] == "invalid_problem" and not result["success"]
+        assert "doesn't match" in result["error_message"]
+
+    def test_verbose_output_says_why_a_problem_is_invalid(self, capsys):
+        BenchmarkRunner(zero_optimizer, show_progress=False).run_suite(
+            ["sphere"], dimensions={"sphere": 5.0}
+        )
+        assert "INVALID: dim must be an integer" in capsys.readouterr().out
+
+    def test_bad_dimension_fails_one_function_not_the_suite(self):
+        """A float dim (TypeError) and a mismatched problem dim used to raise out of
+        run_suite and lose every other function's result."""
+        runner = _quiet(zero_optimizer)
+        rows = runner.run_suite(
+            ["sphere", get_problem("ackley", 3), "rastrigin"],
+            dimensions={"sphere": 5.0, "ackley": 4},
+        )
+        assert [r["function"] for r in rows] == ["sphere", "ackley", "rastrigin"]
+        assert rows[0]["status"] == rows[1]["status"] == "all_runs_failed"
+        assert rows[2]["n_successful"] == 1
+
+    def test_failed_runs_carry_the_known_minimum(self):
+        """Analysis reads known_minimum from every traced run, failed ones included."""
+
+        def raises(func, bounds):
+            func(np.zeros(len(bounds)))
+            raise RuntimeError("boom")
+
+        mine = ScalarProblem(
+            "mine",
+            lambda x: float(np.sum(x**2)) + 1.0,
+            [(-1, 1)],
+            dim=2,
+            known_minimum=1.0,
+            optimal_points=[0, 0],
+        )
+        runner = _quiet(raises, record_trace=True)
+        results = [runner.run_single(p) for p in ("sphere", mine)]
+        assert [r["status"] for r in results] == ["exception", "exception"]
+        assert [r["known_minimum"] for r in results] == [0.0, 1.0]
 
     def test_wrong_type(self):
         with pytest.raises(TypeError):
@@ -858,6 +899,21 @@ class TestRunnerInstances:
         assert all(r["split"] == "test" for r in runner.results)
         expected = make_instance("ackley", 5, dim=3, rotate=True, offset=True, split="test")
         assert runner.results[0]["known_minimum"] == expected.known_minimum
+
+    def test_direct_instance_keeps_its_identity_when_invalid(self):
+        inst = make_instance("rastrigin", 3, dim=4, split="test")
+        result = _quiet(zero_optimizer).run_single(inst, dim=5)
+        assert result["status"] == "invalid_problem"
+        assert (result["function"], result["instance"], result["split"]) == (
+            "rastrigin",
+            3,
+            "test",
+        )
+
+    def test_too_few_ids_fail_at_construction(self):
+        """A short id list used to raise from run n, partway through run_suite."""
+        with pytest.raises(ValueError, match="2 ids, n_runs=3"):
+            _quiet(zero_optimizer, n_runs=3, instances=InstanceSpec(ids=(1, 2)))
 
     def test_direct_instance_keeps_its_identity(self):
         """A make_instance problem passed in directly reports its instance and split."""
@@ -996,8 +1052,29 @@ class TestMORunnerWithProblems:
         assert with_ref["hypervolume"] > 0
         assert "igd_mean" not in runner.get_summary_stats()
 
-    def test_dimension_mismatch(self):
-        with pytest.raises(ValueError, match="doesn't match"):
-            MOBenchmarkRunner(random_search_mo, verbose=False).run_single(
-                get_problem("zdt1", dim=5), dim=6
-            )
+    def test_dimension_mismatch_is_one_failed_run(self):
+        result = MOBenchmarkRunner(random_search_mo, verbose=False).run_single(
+            get_problem("zdt1", dim=5), dim=6
+        )
+        assert result["status"] == "invalid_problem" and not result["success"]
+        assert "doesn't match" in result["error_message"]
+
+    def test_bad_size_fails_one_function_not_the_suite(self, capsys):
+        """get_problem rejects a DTLZ size the formula doesn't allow; that used to raise
+        out of run_suite before zdt1 ran."""
+        runner = MOBenchmarkRunner(random_search_mo, seed=1)
+        results = runner.run_suite(["dtlz1", "zdt1"], dimensions={"dtlz1": 2})
+        assert [r["status"] for r in results] == ["invalid_problem", "success"]
+        assert "INVALID" in capsys.readouterr().out
+        assert runner.get_summary_stats()["n_successful"] == 1
+
+    def test_wrong_type_still_raises(self):
+        with pytest.raises(TypeError):
+            MOBenchmarkRunner(random_search_mo, verbose=False).run_single(42)
+
+    @pytest.mark.parametrize("bad, error", [(1, ValueError), (2.0, TypeError), (True, TypeError)])
+    def test_runner_wide_n_objectives_checked_once(self, bad, error):
+        """A setting no problem can take raises at construction instead of failing every
+        function quietly."""
+        with pytest.raises(error, match="n_objectives"):
+            MOBenchmarkRunner(random_search_mo, verbose=False, n_objectives=bad)
