@@ -110,12 +110,16 @@ def one_plus_one_es(
     """
     (1+1)-ES with the 1/5th success rule, restarting when the step size collapses.
 
-    One parent, one Gaussian offspring per iteration, the offspring replacing the parent
-    when it is at least as good. The step size grows by ``exp(1/3)`` after a success and
-    shrinks by ``exp(-1/12)`` after a failure, which is stationary at a success rate of 1/5
-    (Rechenberg 1973; this form from Kern, Müller, Hansen, Büche, Ocenasek & Koumoutsakos
-    2004, "Learning Probability Distributions in Continuous Evolutionary Algorithms - a
-    Comparative Review", Natural Computing 3(1):77-112). Offspring are clipped to the box.
+    One parent, one Gaussian offspring per iteration. The step size grows by ``exp(1/3)``
+    after a success (a strictly better offspring) and shrinks by ``exp(-1/12)`` otherwise,
+    which is stationary at a success rate of 1/5 (Rechenberg 1973; this form from Kern,
+    Müller, Hansen, Büche, Ocenasek & Koumoutsakos 2004, "Learning Probability Distributions
+    in Continuous Evolutionary Algorithms - a Comparative Review", Natural Computing
+    3(1):77-112). An equally good offspring still replaces the parent, so the search can
+    drift across plateaus, but it doesn't count as a success: on a flat region the step size
+    shrinks instead of growing without bound. It never exceeds ``max(1, sigma0)`` times the
+    box width. Offspring are clipped to the box.
+
     When the step size falls below ``min_sigma`` (relative to the box width) the search
     restarts from a uniform random point, so the budget is never wasted at a converged
     point. The best point over all restarts is returned.
@@ -154,6 +158,7 @@ def one_plus_one_es(
     rng = _rng(seed)
     n = _evaluation_budget(func, max_evals, lower.size)
     grow, shrink = np.exp(1.0 / 3.0), np.exp(-1.0 / 12.0)
+    max_sigma = max(1.0, sigma0)
 
     x = rng.uniform(lower, upper)
     fx = float(func(x))
@@ -170,10 +175,13 @@ def one_plus_one_es(
             y = np.clip(x + sigma * width * rng.standard_normal(x.size), lower, upper)
             fy = float(func(y))
             used += 1
-            if fy <= fx or not np.isfinite(fx):
+            if fy < fx or (np.isfinite(fy) and not np.isfinite(fx)):
                 x, fx = y, fy
-                sigma *= grow
+                sigma = min(sigma * grow, max_sigma)
             else:
+                if fy == fx or not np.isfinite(fx):
+                    # A neutral move: accept it (plateau drift) without rewarding it.
+                    x, fx = y, fy
                 sigma *= shrink
         if fx < best_f or not np.isfinite(best_f):
             best_x, best_f = x.copy(), fx

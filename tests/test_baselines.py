@@ -75,6 +75,47 @@ class TestOnePlusOneES:
         with pytest.raises(ValueError):
             one_plus_one_es(sphere, [(-1, 1)], max_evals=10, sigma0=0)
 
+    def test_flat_landscape_keeps_step_size_bounded(self):
+        """
+        On a plateau every offspring ties its parent. Ties must not count as successes:
+        before 0.5.0's fix the step size grew by exp(1/3) per tie, overflowed after ~2000
+        evaluations, and the search only ever sampled the box corners.
+        """
+        points = []
+
+        def flat(x):
+            points.append(np.array(x, dtype=float))
+            return 1.0
+
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)  # an overflow would raise here
+            one_plus_one_es(flat, [(-5, 5)] * 3, max_evals=5000, seed=0)
+        tail = np.array(points[-1000:])
+        at_corner = np.all(np.abs(tail) == 5.0, axis=1)
+        assert at_corner.mean() < 0.05
+        assert np.all(np.isfinite(tail))
+
+    def test_ties_move_the_parent(self):
+        """An equally good offspring replaces the parent, so the search drifts on plateaus."""
+        seen = []
+
+        def flat(x):
+            seen.append(tuple(np.round(x, 12)))
+            return 0.0
+
+        one_plus_one_es(flat, [(-1, 1)] * 2, max_evals=200, seed=1)
+        assert len(set(seen)) > 100
+
+    def test_non_finite_values_do_not_grow_the_step(self):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            x, f = one_plus_one_es(lambda x: np.inf, [(-1, 1)] * 2, max_evals=3000, seed=0)
+        assert np.all(np.isfinite(x)) and f == np.inf
+
 
 class TestInRunner:
     def test_runner_scores_baselines_on_budget(self):

@@ -31,6 +31,7 @@ License: MIT
 from __future__ import annotations
 
 import functools
+import operator
 from collections.abc import Callable, Iterable
 from typing import Any, ClassVar
 
@@ -55,6 +56,29 @@ KINDS = ("scalar", "constrained", "multiobjective")
 
 #: Registry suites :func:`get_problem` resolves names against, in lookup order.
 SUITES = ("scalar", "constrained", "engineering", "multiobjective")
+
+
+def _as_int(value: Any, label: str, minimum: int) -> int:
+    """``value`` as an int of at least ``minimum``; floats and bools are refused, not truncated."""
+    if isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{label} must be an integer, got {value!r}.")
+    try:
+        number = operator.index(value)
+    except TypeError:
+        raise TypeError(f"{label} must be an integer, got {value!r}.") from None
+    if number < minimum:
+        raise ValueError(f"{label} must be at least {minimum}, got {number}.")
+    return number
+
+
+def _as_minimum(value: Any) -> float | None:
+    """A known minimum as a finite float, or ``None``."""
+    if value is None:
+        return None
+    number = float(value)
+    if not np.isfinite(number):
+        raise ValueError("known_minimum must be finite or None.")
+    return number
 
 
 def _as_bounds(bounds: Any, dim: int | None) -> np.ndarray:
@@ -150,7 +174,7 @@ class Problem:
             raise TypeError("function must be callable.")
         self.name = str(name)
         self.function = function
-        self._bounds = _as_bounds(bounds, dim)
+        self._bounds = _as_bounds(bounds, None if dim is None else _as_int(dim, "dim", 1))
         self.dim = int(self._bounds.shape[0])
         self.properties = frozenset(str(p) for p in properties)
         self.provenance = provenance if provenance is not None else Provenance()
@@ -261,11 +285,7 @@ class ScalarProblem(Problem):
             provenance=provenance,
             description=description,
         )
-        if known_minimum is not None:
-            known_minimum = float(known_minimum)
-            if not np.isfinite(known_minimum):
-                raise ValueError("known_minimum must be finite or None.")
-        self.known_minimum: float | None = known_minimum
+        self.known_minimum: float | None = _as_minimum(known_minimum)
         self.optimal_points = _as_points(optimal_points, self.dim)
 
     @property
@@ -331,11 +351,9 @@ class ConstrainedProblem(Problem):
             provenance=provenance,
             description=description,
         )
-        if n_inequality < 0 or n_equality < 0:
-            raise ValueError("constraint counts must be non-negative.")
-        self.n_inequality = int(n_inequality)
-        self.n_equality = int(n_equality)
-        self.known_minimum = None if known_minimum is None else float(known_minimum)
+        self.n_inequality = _as_int(n_inequality, "n_inequality", 0)
+        self.n_equality = _as_int(n_equality, "n_equality", 0)
+        self.known_minimum: float | None = _as_minimum(known_minimum)
         self.optimal_points = _as_points(optimal_points, self.dim)
 
     @property
@@ -417,9 +435,7 @@ class MultiObjectiveProblem(Problem):
             provenance=provenance,
             description=description,
         )
-        if n_objectives < 1:
-            raise ValueError("n_objectives must be at least 1.")
-        self.n_objectives = int(n_objectives)
+        self.n_objectives = _as_int(n_objectives, "n_objectives", 1)
         self._front = front
 
     def evaluate(self, x: Any) -> np.ndarray:
@@ -562,9 +578,11 @@ def _scalar_problem(name: str, dim: int | None) -> ScalarProblem:
 
     info = BENCHMARK_SUITE[name]
     default_dim = int(info["default_dim"])
-    dim = default_dim if dim is None else int(dim)
-    if dim < 1:
-        raise ValueError("dim must be at least 1.")
+    dim = default_dim if dim is None else _as_int(dim, "dim", 1)
+    if dim != default_dim and "scalable" not in info["properties"]:
+        raise ValueError(
+            f"{name} has a fixed dimension of {default_dim} (it isn't scalable), got dim={dim}."
+        )
     function = info["function"]
     provenance = get_provenance(name)
     known_minimum = info["known_minimum"]
@@ -647,7 +665,7 @@ def _constrained_problem(name: str, suite: str, dim: int | None) -> ConstrainedP
         )
         points = entry["optimal_point"]
         properties = ("constrained", "engineering")
-    if dim is not None and int(dim) != entry["dim"]:
+    if dim is not None and _as_int(dim, "dim", 1) != entry["dim"]:
         raise ValueError(f"{name} has a fixed dimension of {entry['dim']}, got dim={dim}.")
     return ConstrainedProblem(
         name,
@@ -677,11 +695,19 @@ def _multiobjective_problem(
     )
 
     m = get_mo_n_objectives(name, n_objectives)
-    dim = get_mo_default_dim(name, m) if dim is None else int(dim)
+    dim = get_mo_default_dim(name, m) if dim is None else _as_int(dim, "dim", 1)
+    function = get_mo_function(name, m)
+    bounds = get_mo_bounds(name, dim, m)
+    # Fail here, not at the first evaluation: DTLZ needs n >= M, WFG needs n > k (and an
+    # even l for WFG2/3). The functions' own checks give the exact reason.
+    try:
+        function(np.asarray(bounds, dtype=float)[:, 0])
+    except ValueError as e:
+        raise ValueError(f"{name} is not defined at dim={dim}: {e}") from e
     return MultiObjectiveProblem(
         name,
-        get_mo_function(name, m),
-        get_mo_bounds(name, dim, m),
+        function,
+        bounds,
         dim=dim,
         n_objectives=m,
         front=functools.partial(_front, get_pareto_front, name, m),

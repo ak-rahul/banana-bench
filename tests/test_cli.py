@@ -484,6 +484,32 @@ class TestAuditCli:
         assert "cannot audit" in result.stderr
         assert "Traceback" not in result.stderr
 
+    def test_audit_finds_the_suite_itself(self):
+        result = run_cli("--audit", "g06", "--samples", "100")
+        assert result.returncode == 0, result.stderr
+        assert "Audit of g06 (constrained" in result.stdout
+
+    def test_audit_objectives_without_suite(self):
+        result = run_cli("--audit", "wfg4", "--objectives", "4", "--samples", "100")
+        assert result.returncode == 0, result.stderr
+        assert "multiobjective" in result.stdout
+
+    def test_explicit_suite_still_restricts_the_lookup(self):
+        result = run_cli("--audit", "g06", "--suite", "scalar")
+        assert result.returncode == 1
+        assert "in the scalar suite" in result.stderr
+
+    def test_objectives_on_a_scalar_problem_fail_gracefully(self):
+        result = run_cli("--audit", "rastrigin", "--objectives", "3")
+        assert result.returncode == 1
+        assert "multi-objective problems only" in result.stderr
+        assert "Traceback" not in result.stderr
+
+    def test_objectives_still_need_suite_outside_audit(self):
+        result = run_cli("--function", "sphere", "--values", "1", "2", "--objectives", "3")
+        assert result.returncode == 1
+        assert "--objectives requires --suite multiobjective" in result.stderr
+
     def test_audit_cannot_be_combined(self):
         result = run_cli("--audit", "ackley", "--info", "ackley")
         assert result.returncode == 1

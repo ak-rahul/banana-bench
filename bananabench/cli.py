@@ -432,19 +432,22 @@ def _print_provenance(func_name, suite):
         print(f"  Notes:          {provenance.notes}")
 
 
-def run_audit(func_name, suite="scalar", n_objectives=None, n_samples=2000, seed=0):
+def run_audit(func_name, suite=None, n_objectives=None, n_samples=2000, seed=0):
     """
     Audit a registered problem with :func:`bananabench.audit.audit_problem` and return
-    the report. Exits with an error message if the name does not resolve.
+    the report. With ``suite=None`` the problem is looked up in every registry, as
+    :func:`bananabench.problems.get_problem` does. Exits with an error message if the
+    name does not resolve.
     """
     from bananabench.audit import audit_problem
     from bananabench.problems import get_problem
 
     try:
         problem = get_problem(func_name, suite=suite, n_objectives=n_objectives)
-    except (KeyError, ValueError) as error:
+    except (KeyError, TypeError, ValueError) as error:
         message = error.args[0] if error.args else str(error)
-        print(f"Error: cannot audit '{func_name}' in the {suite} suite: {message}", file=sys.stderr)
+        where = "" if suite is None else f" in the {suite} suite"
+        print(f"Error: cannot audit '{func_name}'{where}: {message}", file=sys.stderr)
         sys.exit(1)
     return audit_problem(problem, n_samples=n_samples, seed=seed)
 
@@ -644,7 +647,7 @@ def main():
             "  banana-bench --function dtlz2 --suite multiobjective --objectives 3 "
             "--values 0.5 0.5 0.5 0.5\n"
             "  banana-bench --audit rastrigin\n"
-            "  banana-bench --audit wfg4 --suite multiobjective --objectives 4\n"
+            "  banana-bench --audit wfg4 --objectives 4\n"
         ),
     )
 
@@ -655,7 +658,7 @@ def main():
     parser.add_argument(
         "--suite",
         choices=SUITE_CHOICES,
-        default="scalar",
+        default=None,
         help=(
             "Which function registry to use (default: scalar). 'constrained' resolves against "
             "g_suite (g01-g24); 'engineering' resolves against the classic design suite "
@@ -689,7 +692,8 @@ def main():
         help=(
             "Run the correctness audit (optimum inside the bounds, f(x*) against the known "
             "minimum, no sampled point beating it) on a registered function. Exits with "
-            "status 1 if a check fails; with --output, also writes the report as JSON."
+            "status 1 if a check fails; with --output, also writes the report as JSON. "
+            "The function is looked up in every suite unless --suite is given."
         ),
     )
     parser.add_argument(
@@ -725,7 +729,17 @@ def main():
 
     args = parser.parse_args()
 
-    if args.objectives is not None and args.suite != "multiobjective":
+    # --audit resolves a name in every suite when --suite isn't given; every other
+    # option defaults to the scalar suite.
+    audit_suite = args.suite
+    if args.suite is None:
+        args.suite = "scalar"
+
+    if (
+        args.objectives is not None
+        and args.suite != "multiobjective"
+        and not (args.audit is not None and audit_suite is None)
+    ):
         print("Error: --objectives requires --suite multiobjective.", file=sys.stderr)
         sys.exit(1)
 
@@ -739,7 +753,7 @@ def main():
             sys.exit(1)
         report = run_audit(
             args.audit,
-            suite=args.suite,
+            suite=audit_suite,
             n_objectives=args.objectives,
             n_samples=args.samples,
             seed=args.seed,

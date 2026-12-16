@@ -41,6 +41,7 @@ License: MIT
 
 from __future__ import annotations
 
+import operator
 import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -48,7 +49,7 @@ from typing import Any
 
 import numpy as np
 
-from .metadata import GLOBAL_MINIMUM_PROOFS
+from .metadata import BENCHMARK_SUITE, GLOBAL_MINIMUM_PROOFS
 from .problems import ScalarProblem, get_problem
 
 __all__ = [
@@ -57,6 +58,7 @@ __all__ = [
     "InstanceSpec",
     "instance_rng",
     "make_instance",
+    "make_instances",
     "random_rotation",
 ]
 
@@ -70,6 +72,19 @@ _SPLIT_CODES = {"train": 0, "test": 1}
 _INSTANCE_DOMAIN = 0x1A57A9CE
 
 
+def _instance_id(value: Any, label: str = "instance_id") -> int:
+    """``value`` as a non-negative int; floats and bools are refused, not truncated."""
+    if isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{label} must be an integer, got {value!r}.")
+    try:
+        number = operator.index(value)
+    except TypeError:
+        raise TypeError(f"{label} must be an integer, got {value!r}.") from None
+    if number < 0:
+        raise ValueError(f"{label} must be non-negative.")
+    return number
+
+
 def instance_rng(
     name: str, dim: int, instance_id: int, split: str = "train"
 ) -> np.random.Generator:
@@ -81,13 +96,13 @@ def instance_rng(
     """
     if split not in _SPLIT_CODES:
         raise ValueError(f"split must be one of {SPLITS}, got {split!r}.")
-    if instance_id < 0:
-        raise ValueError("instance_id must be non-negative.")
+    instance_id = _instance_id(instance_id)
+    dim = _instance_id(dim, "dim")
     entropy = [
         _INSTANCE_DOMAIN,
         zlib.crc32(name.encode("utf-8")),
-        int(dim),
-        int(instance_id),
+        dim,
+        instance_id,
         _SPLIT_CODES[split],
     ]
     return np.random.default_rng(np.random.SeedSequence(entropy))
@@ -143,7 +158,7 @@ class InstanceSpec:
         if not 0 <= self.margin < 0.5:
             raise ValueError("margin must be in [0, 0.5).")
         if self.ids is not None:
-            object.__setattr__(self, "ids", tuple(int(i) for i in self.ids))
+            object.__setattr__(self, "ids", tuple(_instance_id(i, "ids") for i in self.ids))
 
     def instance_id(self, run_index: int) -> int:
         """Instance id of 0-based run ``run_index``."""
@@ -226,7 +241,9 @@ def make_instance(
         Dimension, when ``problem`` is a name.
     force : bool, default=False
         Allow a problem outside :data:`INSTANCE_SAFE_FUNCTIONS`. Only do this for a problem
-        whose minimum you know is global on all of R^n.
+        whose minimum you know is global on all of R^n. Without it, a problem counts as
+        instance-safe only if it evaluates the registry's own function for that name, so a
+        user problem that merely shares a safe function's name is refused.
 
     Returns
     -------
@@ -237,6 +254,8 @@ def make_instance(
 
     Raises
     ------
+    TypeError
+        If ``instance_id`` isn't an integer.
     ValueError
         If the problem isn't instance-safe (and ``force`` is false), or has no known minimum or
         no unique documented minimizer.
@@ -250,6 +269,7 @@ def make_instance(
     >>> inst(inst.optimal_point)
     0.0
     """
+    instance_id = _instance_id(instance_id)
     if isinstance(problem, str):
         problem = get_problem(problem, dim, suite="scalar")  # type: ignore[assignment]
     elif dim is not None and dim != problem.dim:
@@ -259,11 +279,18 @@ def make_instance(
     base_name = getattr(problem, "base_name", problem.name)
     if getattr(problem, "instance_id", None) is not None:
         raise ValueError("problem is already an instance; build instances from the base problem.")
-    if not force and base_name not in INSTANCE_SAFE_FUNCTIONS:
+    registered = BENCHMARK_SUITE.get(base_name, {}).get("function")
+    safe = base_name in INSTANCE_SAFE_FUNCTIONS and problem.function is registered
+    if not force and not safe:
+        reason = (
+            "it evaluates a different function than the registry's of that name"
+            if base_name in INSTANCE_SAFE_FUNCTIONS
+            else "its minimum isn't proven global outside its box"
+        )
         raise ValueError(
-            f"{base_name!r} isn't instance-safe: its minimum isn't proven global outside its "
-            "box, and an instance evaluates it there. See INSTANCE_SAFE_FUNCTIONS, or pass "
-            "force=True if you know the minimum is global on R^n."
+            f"{base_name!r} isn't instance-safe: {reason}, and an instance evaluates it "
+            "outside the box. See INSTANCE_SAFE_FUNCTIONS, or pass force=True if you know the "
+            "minimum is global on R^n."
         )
     if problem.known_minimum is None:
         raise ValueError(f"{base_name!r} has no known minimum at dim={problem.dim}.")
@@ -332,6 +359,3 @@ def make_instances(
 ) -> list[ScalarProblem]:
     """:func:`make_instance` for several ids."""
     return [make_instance(problem, i, **kwargs) for i in instance_ids]
-
-
-__all__.append("make_instances")

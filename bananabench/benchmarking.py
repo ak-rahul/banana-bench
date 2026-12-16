@@ -384,7 +384,9 @@ class BenchmarkRunner:
         ----------
         function_name : str or ScalarProblem
             Name of the benchmark function, or any scalar problem (your own, a
-            generated one, an instance).
+            generated one, an instance). An instance from
+            :func:`~bananabench.instances.make_instance` is reported under its base
+            function's name with its own ``instance`` and ``split``.
         dim : int, optional
             Dimension to use (if None, uses default from metadata). Must match a
             problem's own dimension when a problem is given.
@@ -415,7 +417,7 @@ class BenchmarkRunner:
                         split=spec.split,
                         margin=spec.margin,
                     )
-                except ValueError as e:
+                except (TypeError, ValueError) as e:
                     problem, problem_error = None, str(e)
         if problem is None:
             failed = {
@@ -433,6 +435,13 @@ class BenchmarkRunner:
         base.update(dimension=dim, algorithm=self.algorithm_name)
         if instance is not None:
             base.update(instance=int(instance), split=spec.split)
+        elif getattr(problem, "instance_id", None) is not None:
+            # An instance passed in directly (make_instance) keeps its identity, so its
+            # runs never merge with runs on the base function in analysis or export.
+            base.update(
+                instance=int(problem.instance_id),  # type: ignore[attr-defined]
+                split=str(getattr(problem, "split", "train")),
+            )
         bounds = problem.bounds_list()
         known_min = problem.known_minimum
 

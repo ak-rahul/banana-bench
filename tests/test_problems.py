@@ -208,6 +208,12 @@ class TestScalarProblem:
         with pytest.raises(TypeError):
             ScalarProblem("f", 3, [(-1, 1)], dim=1)
 
+    @pytest.mark.parametrize("dim", [2.7, True])
+    def test_dim_must_be_an_integer(self, dim):
+        # 2.7 used to be truncated to 2.
+        with pytest.raises(TypeError, match="dim must be an integer"):
+            ScalarProblem("a", np.sum, (0, 1), dim=dim)
+
     def test_base_class_is_abstract(self):
         p = Problem("f", np.sum, [(-1, 1)], dim=1)
         with pytest.raises(NotImplementedError):
@@ -232,6 +238,26 @@ class TestConstrainedProblem:
         assert p.is_feasible([1.0, 1.0]) and not p.is_feasible([0.0, 0.0])
         assert p.violation([0.0, 0.0]) == pytest.approx(1.0)
 
+    @pytest.mark.parametrize("value", [np.inf, -np.inf, np.nan])
+    def test_known_minimum_must_be_finite(self, value):
+        with pytest.raises(ValueError, match="finite"):
+            ConstrainedProblem(
+                "c",
+                lambda x: (0.0, [], []),
+                [(0, 1)],
+                dim=1,
+                n_inequality=0,
+                n_equality=0,
+                known_minimum=value,
+            )
+
+    @pytest.mark.parametrize("count", [1.5, True, -1])
+    def test_constraint_counts_must_be_non_negative_integers(self, count):
+        with pytest.raises((TypeError, ValueError), match="n_inequality"):
+            ConstrainedProblem(
+                "c", lambda x: (0.0, [], []), [(0, 1)], dim=1, n_inequality=count, n_equality=0
+            )
+
     def test_constraint_count_checked(self):
         p = ConstrainedProblem(
             "bad", lambda x: (0.0, [1.0, 2.0], []), [(0, 1)], dim=1, n_inequality=1, n_equality=0
@@ -251,6 +277,23 @@ class TestMultiObjectiveProblem:
         p = MultiObjectiveProblem("m", lambda x: [1.0, 2.0, 3.0], [(0, 1)], dim=1, n_objectives=2)
         with pytest.raises(ValueError, match="expected 2"):
             p(np.zeros(1))
+
+    def test_n_objectives_must_be_an_integer(self):
+        with pytest.raises(TypeError, match="n_objectives must be an integer"):
+            MultiObjectiveProblem("m", lambda x: x, [(0, 1)] * 2, n_objectives=2.0)
+
+    @pytest.mark.parametrize(
+        ("name", "dim", "n_objectives", "reason"),
+        [
+            ("wfg4", 3, 3, "at least 5 variables"),
+            ("wfg2", 25, 3, "even number of distance parameters"),
+            ("dtlz1", 2, 3, "at least 3 variables"),
+        ],
+    )
+    def test_invalid_dimension_fails_at_construction(self, name, dim, n_objectives, reason):
+        # It used to build, and fail only at the first evaluation.
+        with pytest.raises(ValueError, match=f"not defined at dim={dim}.*{reason}"):
+            get_problem(name, dim=dim, n_objectives=n_objectives)
 
     def test_no_front(self):
         p = MultiObjectiveProblem("m", lambda x: x, [(0, 1), (0, 1)], n_objectives=2)
@@ -325,9 +368,34 @@ class TestScalarDimensions:
         assert p.known_minimum is None and p.optimal_points == ()
         assert p.provenance.minimum_status == "unknown"
 
-    def test_fixed_function_at_other_dimension_has_no_minimum(self):
-        p = get_problem("colville", dim=6)
+    def test_fixed_function_at_other_dimension_is_refused(self):
+        # colville is a 4-variable function: a 6-variable problem would only fail later,
+        # at its first evaluation.
+        with pytest.raises(ValueError, match="fixed dimension of 4"):
+            get_problem("colville", dim=6)
+        with pytest.raises(ValueError, match="fixed dimension of 2"):
+            get_problem("branin", dim=5)
+
+    @pytest.mark.parametrize("dim", [2.5, True, "3"])
+    def test_non_integer_dimension_is_refused(self, dim):
+        with pytest.raises(TypeError, match="dim must be an integer"):
+            get_problem("sphere", dim=dim)
+
+    def test_scalable_function_without_replicated_minimizer_has_no_minimum(self):
+        # A scalable function whose minimizer isn't one value in every coordinate keeps no
+        # minimum at another dimension.
+        names = [
+            name
+            for name, info in BENCHMARK_SUITE.items()
+            if "scalable" in info["properties"]
+            and info["optimal_point"] is not None
+            and np.asarray(info["optimal_point"]).size > 1
+        ]
+        assert names, "expected at least one such function in the registry"
+        info = BENCHMARK_SUITE[names[0]]
+        p = get_problem(names[0], dim=int(info["default_dim"]) + 1)
         assert p.known_minimum is None
+        assert p.provenance.minimum_status == "unknown"
 
     def test_multiple_minima(self):
         p = get_problem("branin")

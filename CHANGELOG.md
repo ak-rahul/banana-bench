@@ -20,7 +20,11 @@ functionality from that history carries forward unchanged.
   (`n_objectives`, `pareto_front(n)`). `get_problem(name, dim=None, suite=None,
   n_objectives=None)` builds any registered problem and `list_problems(suite=None,
   kind=None)` lists them. Wrap your own function in a `ScalarProblem` and the
-  runners treat it like a built-in. The name-based APIs are unchanged.
+  runners treat it like a built-in. The name-based APIs are unchanged. Inputs are
+  checked when a problem is built: dimensions and counts must be integers (a float
+  isn't truncated), known minima finite, a fixed-dimension function can't be asked
+  for another dimension, and a DTLZ or WFG size the formula doesn't allow fails at
+  `get_problem` rather than at the first evaluation.
 - New `bananabench.provenance` module and `Provenance` record: `sources`,
   `cross_checks`, `minimum_status` (`certified`, `proven`, `by-construction`,
   `analytic`, `documented`, `best-known`, `unknown`) and `notes`. Every shipped
@@ -40,10 +44,13 @@ functionality from that history carries forward unchanged.
   overlap, so you can tune on one and report on the other. Only functions whose
   minimum is provably global on all of R^n are allowed
   (`INSTANCE_SAFE_FUNCTIONS`, each with its proof in
-  `metadata.GLOBAL_MINIMUM_PROOFS`); `force=True` for your own.
+  `metadata.GLOBAL_MINIMUM_PROOFS`), and only when the problem evaluates the
+  registry's own function: a user problem that borrows a safe function's name is
+  refused. `force=True` for your own. Instance ids must be integers.
 - `BenchmarkRunner(instances=...)` accepts `True` or an `InstanceSpec(rotate,
   offset, split, ids)`: run `r` uses instance `r`, and results carry `instance` and
-  `split`.
+  `split`. An instance built with `make_instance` and passed in directly is
+  reported the same way, under its base function's name.
 - `BenchmarkRunner` and `MOBenchmarkRunner` accept `Problem` objects as well as
   names. A problem with no known minimum is scored on `best_cost`, with
   `error=None`, instead of failing.
@@ -55,7 +62,9 @@ functionality from that history carries forward unchanged.
   be reproduced from saved files.
 - New `bananabench.baselines` module: `random_search` and `one_plus_one_es`, a
   (1+1)-ES with the 1/5th success rule that restarts when its step size collapses.
-  Both are budget-aware and reproducible under the runner's seeds.
+  An equally good offspring replaces the parent but doesn't count as a success, so
+  the step size stays bounded on plateaus. Both are budget-aware and reproducible
+  under the runner's seeds.
 - New `bananabench.generators` module with the GNBG generator (Gandomi, Omidvar,
   Salgotra & Deb 2023). `GNBG(...)` builds a landscape from explicit parameters,
   validated, with its minimum known by construction. `random_gnbg(dim,
@@ -67,7 +76,8 @@ functionality from that history carries forward unchanged.
   runs in the IOHprofiler format (JSON meta files plus `.dat` traces), one folder
   per algorithm, ready for IOHanalyzer.
 - Fixed-budget analysis: `analysis.best_so_far_at`, `fixed_budget` and
-  `fixed_budget_from_runners` report the error distribution after each budget, and
+  `fixed_budget_from_runners` report the error distribution after each budget
+  (`dim=` picks one dimension of a function run at several), and
   `visualization.plot_fixed_budget` plots medians with quantile bands.
 - WFG1–WFG9 (Huband, Hingston, Barone & While 2006) in `multiobjective`, for any
   number of objectives: `wfg1(x, n_objectives=3, k=None)` ... `wfg9`, registered in
@@ -78,7 +88,8 @@ functionality from that history carries forward unchanged.
   `SCALABLE_OBJECTIVE_SUITE` lists DTLZ and WFG.
 - CLI: `--info` prints each problem's provenance. `--audit NAME` runs
   `audit_problem` (`--samples`, `--seed`, `--output` for a JSON report) and exits
-  with status 1 if a check fails.
+  with status 1 if a check fails. It finds the problem's suite itself unless
+  `--suite` is given.
 - `G_SUITE` and `ENGINEERING_SUITE` entries have `bounds`, transcribed from the
   CEC 2006 report and each problem's source and cross-checked; a test checks every
   documented optimum lies inside its box.
@@ -100,6 +111,15 @@ functionality from that history carries forward unchanged.
   enforced).
 
 ### Fixed
+- `import bananabench` no longer imports plotly when it is installed;
+  `plotly_viz` imports it on first use, like `visualization` does matplotlib. The
+  install hint now names the `interactive` extra.
+- The `*_from_runners` analysis functions no longer let one run overwrite another
+  with the same function and run number. A function run at several dimensions is
+  keyed `"<function>/d<dim>#<run>"` (and reported per dimension by
+  `ert_from_runners`), and repeated keys, as from calling `run_suite` twice, get a
+  `~2`, `~3`... suffix. Their error for runs without traces says that CSV files
+  store none.
 - The DTLZ5/6 docs now say that with four or more objectives their true fronts are
   not fully degenerate (Ishibuchi, Masuda & Nojima 2016), so `get_pareto_front`
   returns only the degenerate part; the same holds for the new WFG3 with three or

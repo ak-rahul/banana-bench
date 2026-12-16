@@ -859,6 +859,34 @@ class TestRunnerInstances:
         expected = make_instance("ackley", 5, dim=3, rotate=True, offset=True, split="test")
         assert runner.results[0]["known_minimum"] == expected.known_minimum
 
+    def test_direct_instance_keeps_its_identity(self):
+        """A make_instance problem passed in directly reports its instance and split."""
+        inst = make_instance("rastrigin", 3, dim=4, rotate=True, split="test")
+        result = _quiet(zero_optimizer).run_single(inst)
+        assert result["function"] == "rastrigin"
+        assert (result["instance"], result["split"]) == (3, "test")
+        assert result["error"] == pytest.approx(inst(np.zeros(4)) - inst.known_minimum)
+
+    def test_direct_instance_and_base_stay_apart_in_analysis(self):
+        from bananabench.analysis import histories_from_runners
+
+        runner = _quiet(zero_optimizer, n_runs=1, record_trace=True)
+        runner.run_suite([get_problem("sphere", 2), make_instance("sphere", 1, dim=2)])
+        assert [r.get("instance") for r in runner.results] == [None, 1]
+        histories, f_opt, _ = histories_from_runners([runner])
+        assert len(histories[runner.algorithm_name]) == 2
+        assert sorted(f_opt.values()) == [0.0, 0.0]
+
+    def test_plain_problem_has_no_instance_fields(self):
+        result = _quiet(zero_optimizer).run_single(get_problem("sphere", 2))
+        assert "instance" not in result and "split" not in result
+
+    def test_instance_cannot_be_instanced_again(self):
+        runner = _quiet(zero_optimizer, n_runs=1, instances=True)
+        result = runner.run_single(make_instance("sphere", 1, dim=2), instance=2)
+        assert result["status"] == "invalid_problem"
+        assert "already an instance" in result["error_message"]
+
     def test_unsafe_function_fails_its_runs_only(self):
         runner = _quiet(zero_optimizer, n_runs=2, instances=True)
         rows = runner.run_suite(["schwefel2_26", "sphere"])

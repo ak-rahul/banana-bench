@@ -184,8 +184,8 @@ It checks that the output is finite and deterministic, that every documented min
 the box, that `f(x*)` matches `known_minimum` to 1e-9, and that no sampled point (uniform, box
 corners, face centres) beats it. Constrained problems also need a feasible optimum; for
 multi-objective problems, no sample may dominate a point of the true front. `extend=0.1` also
-samples outside the box. From the command line: `banana-bench --audit NAME` (exits with status 1
-if a check fails). See `examples/15_problems_and_provenance.py`.
+samples outside the box. From the command line: `banana-bench --audit NAME` (finds the suite
+itself, and exits with status 1 if a check fails). See `examples/15_problems_and_provenance.py`.
 
 ### Instances and Held-Out Splits
 
@@ -431,7 +431,8 @@ robust to this, also benchmark on shifted functions (`ShiftedFunction`, or `cec.
 
 `bananabench.baselines` has two reference algorithms with the runner's signature:
 `random_search` and `one_plus_one_es`, a (1+1)-ES with the 1/5th success rule that restarts when
-its step size collapses. Both respect the budget and are reproducible under the runner's seeds.
+its step size collapses (ties move the parent without counting as successes, so the step size
+stays bounded on plateaus). Both respect the budget and are reproducible under the runner's seeds.
 Any optimizer worth reporting should beat them on the same budget.
 
 ### Saving and Reloading Results
@@ -465,8 +466,9 @@ table['MyOptimizer']['quantiles'][0.5]    # median error at each budget
 plot_fixed_budget(table)                  # medians with interquartile bands
 ```
 
-Runs need `record_trace=True`. Errors are measured against each run's own minimum, so instances
-with offsets compare correctly. `analysis.fixed_budget` works on raw traces. See
+Runs need `record_trace=True`, and saved results must be JSON (CSV files store no traces). Errors
+are measured against each run's own minimum, so instances with offsets compare correctly. Pass
+`dim=` when the function ran at more than one dimension. `analysis.fixed_budget` works on raw traces. See
 `examples/19_fixed_budget.py`.
 
 ### Exporting to IOHanalyzer

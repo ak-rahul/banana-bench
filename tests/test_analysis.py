@@ -574,3 +574,97 @@ class TestFixedBudget:
             analysis.fixed_budget_from_runners([rows], "mystery")
         table = analysis.fixed_budget_from_runners([rows], "mystery", error=False)
         assert table["A"]["mean"].tolist() == [5.0, 4.0]
+
+
+def _row(function, run, dim, values, algorithm="A", known_minimum=0.0):
+    trace = [[i + 1, v] for i, v in enumerate(values)]
+    return {
+        "algorithm": algorithm,
+        "function": function,
+        "run": run,
+        "dimension": dim,
+        "known_minimum": known_minimum,
+        "first_cost": values[0],
+        "n_evals": len(values),
+        "success": True,
+        "trace": trace,
+    }
+
+
+class TestRunKeys:
+    """Runs on one function must never silently overwrite each other in the adapters."""
+
+    def test_one_dimension_keeps_the_plain_key(self):
+        histories, _, _ = histories_from_runners([[_row("sphere", 1, 2, [3.0, 1.0])]])
+        assert set(histories["A"]) == {"sphere#1"}
+
+    def test_several_dimensions_are_kept_apart(self):
+        rows = [_row("sphere", 1, 2, [3.0, 1.0]), _row("sphere", 1, 5, [9.0, 8.0])]
+        histories, _, dims = histories_from_runners([rows])
+        assert set(histories["A"]) == {"sphere/d2#1", "sphere/d5#1"}
+        assert dims == {"sphere/d2#1": 2, "sphere/d5#1": 5}
+        ert = ert_from_runners([rows], target=1.5)
+        assert set(ert["A"]) == {"sphere/d2", "sphere/d5"}
+
+    def test_repeated_runs_are_kept(self):
+        # run_suite called twice on one function numbers its runs from 1 again.
+        rows = [_row("sphere", 1, 2, [3.0]), _row("sphere", 1, 2, [4.0])]
+        histories, _, _ = histories_from_runners([rows])
+        assert set(histories["A"]) == {"sphere#1", "sphere#1~2"}
+
+    def test_keys_match_across_algorithms(self):
+        rows = [
+            _row(f, r, d, [2.0, 1.0], algorithm=a)
+            for a in ("A", "B")
+            for f, d in (("sphere", 2), ("sphere", 4))
+            for r in (1, 2)
+        ]
+        histories, _, _ = histories_from_runners([rows])
+        assert set(histories["A"]) == set(histories["B"])
+        assert len(histories["A"]) == 4
+
+
+class TestFixedBudgetSelection:
+    def test_several_dimensions_need_dim(self):
+        rows = [_row("sphere", 1, 2, [3.0, 1.0]), _row("sphere", 1, 5, [9.0, 8.0])]
+        with pytest.raises(ValueError, match=r"dimensions \[2, 5\]; pass dim="):
+            analysis.fixed_budget_from_runners([rows], "sphere")
+        table = analysis.fixed_budget_from_runners([rows], "sphere", budgets=[2], dim=5)
+        assert table["A"]["mean"].tolist() == [8.0]
+
+    def test_missing_dimension_is_named(self):
+        rows = [_row("sphere", 1, 2, [3.0])]
+        with pytest.raises(ValueError, match="No run on 'sphere' at dim=7"):
+            analysis.fixed_budget_from_runners([rows], "sphere", dim=7)
+
+    def test_runs_without_trace_explain_csv(self, tmp_path):
+        runner = BenchmarkRunner(
+            _random_search,
+            n_runs=1,
+            seed=0,
+            max_evals=20,
+            record_trace=True,
+            verbose=False,
+            show_progress=False,
+        )
+        runner.run_suite(functions=["sphere"], dimensions={"sphere": 2})
+        runner.save_results(tmp_path / "r.csv")
+        rows, _ = load_results(tmp_path / "r.csv")
+        with pytest.raises(ValueError, match="have no trace.*CSV files store no traces"):
+            analysis.fixed_budget_from_runners([rows], "sphere")
+        with pytest.raises(ValueError, match="CSV files store no traces"):
+            histories_from_runners([rows])
+
+
+def test_importing_bananabench_does_not_import_plotly():
+    # plotly is only needed by plotly_viz's plotting functions; importing it eagerly cost
+    # every `import bananabench` (and CLI call) its import time whenever it was installed.
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, bananabench; from bananabench import plotly_viz; "
+        "print('plotly' in sys.modules)"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False"

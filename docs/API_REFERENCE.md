@@ -249,13 +249,16 @@ beyond NumPy; `generators.load_gnbg_mat` needs SciPy. `plotly_viz` degrades grac
 - `evaluations_to_target(trace, target)`: first evaluation whose best-so-far is `<= target`
   (`inf` if never).
 - Adapters for `BenchmarkRunner(record_trace=True)` output: `histories_from_runners(runners) ->
-  (histories, f_opt, dims)` (each function/run pair is one problem instance),
+  (histories, f_opt, dims)` (each function/run pair is one problem instance, keyed
+  `"<function>#<run>"`; `"<function>/d<dim>#<run>"` when a function ran at several dimensions,
+  and a `~2`, `~3`... suffix on a repeated key, so no run replaces another),
   `ert_from_runners(runners, target=1e-8)`, and `performance_profile_from_runners(runners,
   target=1e-8)`. Each accepts runners or result lists (from `load_results`).
 - Fixed-budget analysis: `best_so_far_at(trace, budget)`, `fixed_budget(traces, budgets,
   f_opt=None, quantiles=(0.25, 0.5, 0.75))` returning `budgets`, `mean`, `quantiles`, `values`
   and `n_runs`, and `fixed_budget_from_runners(runners, function, budgets=None, error=True,
-  quantiles=..., n_budgets=20)` returning one such table per algorithm. Plot it with
+  quantiles=..., n_budgets=20, dim=None)` returning one such table per algorithm (`dim` is
+  required when the function ran at several dimensions). Plot it with
   `visualization.plot_fixed_budget(table, quantile_band=(0.25, 0.75), log_x=True, log_y=True)`.
 - `statistical_comparison(runners, metric="error", alpha=0.05) -> dict`: Demšar (2006).
   - Average ranks, the Friedman test with the Iman–Davenport correction, and the Nemenyi critical
@@ -319,10 +322,13 @@ beyond NumPy; `generators.load_gnbg_mat` needs SciPy. `plotly_viz` degrades grac
   dim=None, force=False) -> ScalarProblem`: `f(R(x - o) + x*) + c`, with `o` uniform in the box
   shrunk by `margin`, `R` Haar-random (Mezzadri 2007), and `c` in [-1000, 1000] in steps of 0.25.
   The same arguments always give the same instance; `train` and `test` never overlap.
+  `instance_id` must be a non-negative integer. A problem passed directly to
+  `BenchmarkRunner` keeps its `instance` and `split` in the results.
 - `make_instances(problem, instance_ids, **kwargs)`, `InstanceSpec`,
   `instance_rng(name, dim, instance_id, split)`, `random_rotation(dim, rng)`.
 - `INSTANCE_SAFE_FUNCTIONS`: the functions whose minimum is global on all of R^n, so moving it
-  keeps it the minimum. Anything else needs `force=True`.
+  keeps it the minimum. A problem qualifies only if it evaluates the registry's own function of
+  that name; anything else needs `force=True`.
 
 **`generators` — the GNBG landscape generator**
 - `GNBG(min_positions, sigmas, h=1.0, mu=0.0, omega=0.0, lambdas=1.0, rotations=None,
@@ -340,7 +346,8 @@ beyond NumPy; `generators.load_gnbg_mat` needs SciPy. `plotly_viz` degrades grac
 - `random_search(func, bounds, max_evals=None, seed=None)` and
   `one_plus_one_es(func, bounds, max_evals=None, seed=None, sigma0=0.2, min_sigma=1e-12)`. Both
   return `(best_x, best_f)`, use `max_evals` or the tracked function's budget, and stop on
-  `BudgetExhausted`.
+  `BudgetExhausted`. The ES accepts an equally good offspring but counts only strict
+  improvements as successes, and caps its step size at `max(1, sigma0)` box widths.
 
 **`export` — interoperability**
 - `to_iohprofiler(runs, directory, *, suite="banana-bench", algorithm_info="", ids=None) ->
@@ -440,7 +447,8 @@ beyond NumPy; `generators.load_gnbg_mat` needs SciPy. `plotly_viz` degrades grac
 The `banana-bench` entry point (equivalently `python -m bananabench`) supports `--list`, `--info
 FUNCTION` (documentation, metadata and provenance), `--metadata FUNCTION`, `--audit FUNCTION`
 (runs `audit_problem`, with `--samples N`, `--seed S` and `--output FILE` for a JSON report, and
-exits with status 1 if a check fails), and `--function FUNCTION --values ...` / `--input FILE.csv
+exits with status 1 if a check fails; it looks the name up in every suite unless `--suite` is
+given), and `--function FUNCTION --values ...` / `--input FILE.csv
 --output results.json`. All of these accept `--suite {scalar,constrained,engineering,multiobjective}`
 (default `scalar`) to resolve the function name against `BENCHMARK_SUITE`, `g_suite.G_SUITE`
 (`g01`-`g24`), `engineering.ENGINEERING_SUITE` (`spring_design`, `pressure_vessel`, `welded_beam`,
@@ -461,7 +469,7 @@ banana-bench --function spring_design --suite engineering --values 0.05 0.25 2.0
 banana-bench --function zdt1 --suite multiobjective --values 0.5 0 0
 banana-bench --function dtlz2 --suite multiobjective --objectives 3 --values 0.5 0.5 0.5 0.5
 banana-bench --audit rastrigin
-banana-bench --audit wfg4 --suite multiobjective --objectives 4
+banana-bench --audit wfg4 --objectives 4
 ```
 
 ### `quick_benchmark`

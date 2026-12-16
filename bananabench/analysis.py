@@ -446,6 +446,45 @@ def runtime_ecdf(
 # ---------------------------------------------------------------------------
 
 
+# Why a run can lack a trace: the runner didn't record one, or the results were saved as
+# CSV, which has no trace column.
+_NO_TRACE_HINT = (
+    "create the runners with record_trace=True, and save results as JSON (CSV files "
+    "store no traces)"
+)
+
+
+def _multi_dimension_functions(result_sets: Sequence[Any]) -> set[str]:
+    """Functions that appear at more than one dimension across the result sets."""
+    dims: dict[str, set[int]] = {}
+    for result_set in result_sets:
+        for r in result_set.results:
+            if r.get("dimension") is not None:
+                dims.setdefault(str(r["function"]), set()).add(int(r["dimension"]))
+    return {name for name, found in dims.items() if len(found) > 1}
+
+
+def _run_keys(results: Sequence[Mapping[str, Any]], multi_dim: set[str]) -> list[str]:
+    """
+    One problem-instance key per result, aligned with ``results``.
+
+    ``"<function>#<run>"``; ``"<function>/d<dim>#<run>"`` for a function run at several
+    dimensions; and ``"~2"``, ``"~3"``... appended to a repeated key (``run_suite`` called
+    twice on one function), so no run silently replaces another. Keys depend only on the
+    order of the runs, so runners that followed the same protocol get the same keys.
+    """
+    seen: dict[str, int] = {}
+    keys = []
+    for r in results:
+        label = str(r["function"])
+        if label in multi_dim and r.get("dimension") is not None:
+            label = f"{label}/d{int(r['dimension'])}"
+        key = f"{label}#{r.get('run', 1)}"
+        seen[key] = seen.get(key, 0) + 1
+        keys.append(key if seen[key] == 1 else f"{key}~{seen[key]}")
+    return keys
+
+
 def histories_from_runners(
     runners: Sequence["BenchmarkRunner"],
 ) -> tuple[dict[str, dict[str, tuple[float, np.ndarray]]], dict[str, float], dict[str, int]]:
@@ -453,7 +492,9 @@ def histories_from_runners(
     Collect traces from runners that used ``record_trace=True``.
 
     Each (function, run) pair becomes one problem instance, keyed
-    ``"<function>#<run>"``, the way COCO treats repeated runs as instances.
+    ``"<function>#<run>"``, the way COCO treats repeated runs as instances. A
+    function run at several dimensions is keyed ``"<function>/d<dim>#<run>"``, and a
+    repeated key gets ``"~2"``, ``"~3"``... appended, so no run replaces another.
 
     Returns
     -------
@@ -472,6 +513,7 @@ def histories_from_runners(
         algorithm name.
     """
     runners = _as_result_sets(runners)
+    multi_dim = _multi_dimension_functions(runners)
     histories: dict[str, dict[str, tuple[float, np.ndarray]]] = {}
     f_opt: dict[str, float] = {}
     dims: dict[str, int] = {}
@@ -480,10 +522,9 @@ def histories_from_runners(
         if name in histories:
             raise ValueError(f"Two runners share the algorithm name {name!r}.")
         runs: dict[str, tuple[float, np.ndarray]] = {}
-        for r in runner.results:
+        for key, r in zip(_run_keys(runner.results, multi_dim), runner.results, strict=True):
             if "trace" not in r:
                 continue
-            key = f"{r['function']}#{r.get('run', 1)}"
             runs[key] = (
                 float(r["first_cost"]) if r.get("first_cost") is not None else np.nan,
                 np.asarray(r["trace"], dtype=float).reshape(-1, 2),
@@ -498,8 +539,7 @@ def histories_from_runners(
             dims[key] = int(r["dimension"])
         if not runs:
             raise ValueError(
-                f"Runner {name!r} has no traced runs; create it with record_trace=True "
-                "and call run_suite() first."
+                f"Runner {name!r} has no traced runs; call run_suite() first, and {_NO_TRACE_HINT}."
             )
         histories[name] = runs
     return histories, f_opt, dims
@@ -521,14 +561,17 @@ def ert_from_runners(
     Returns
     -------
     dict
-        ``{algorithm_name: {function: ERT}}`` (``inf`` where no run succeeded).
+        ``{algorithm_name: {function: ERT}}`` (``inf`` where no run succeeded). A
+        function run at several dimensions appears once per dimension, as
+        ``"<function>/d<dim>"``.
     """
     runners = _as_result_sets(runners)
     histories, f_opt, _ = histories_from_runners(runners)
+    multi_dim = _multi_dimension_functions(runners)
     totals = {
         runner.algorithm_name: {
-            f"{r['function']}#{r.get('run', 1)}": float(r.get("n_evals", np.nan))
-            for r in runner.results
+            key: float(r.get("n_evals", np.nan))
+            for key, r in zip(_run_keys(runner.results, multi_dim), runner.results, strict=True)
         }
         for runner in runners
     }
@@ -536,7 +579,7 @@ def ert_from_runners(
     for name, runs in histories.items():
         per_function: dict[str, tuple[list[float], list[float]]] = {}
         for key, (_, trace) in runs.items():
-            function = key.rsplit("#", 1)[0]
+            function = key.rsplit("#", 1)[0]  # "<function>" or "<function>/d<dim>"
             rts, tots = per_function.setdefault(function, ([], []))
             rts.append(evaluations_to_target(trace, f_opt[key] + target))
             tots.append(totals[name][key])
@@ -678,6 +721,7 @@ def fixed_budget_from_runners(
     error: bool = True,
     quantiles: Sequence[float] = (0.25, 0.5, 0.75),
     n_budgets: int = 20,
+    dim: int | None = None,
 ) -> dict[str, dict[str, Any]]:
     """
     :func:`fixed_budget` for every algorithm, on one function.
@@ -698,6 +742,10 @@ def fixed_budget_from_runners(
         Quantiles over runs.
     n_budgets : int, default=20
         Number of default budgets.
+    dim : int, optional
+        Keep only runs at this dimension. Required when ``function`` was run at more
+        than one dimension: values at different dimensions don't belong in one
+        distribution.
 
     Returns
     -------
@@ -707,23 +755,41 @@ def fixed_budget_from_runners(
     Raises
     ------
     ValueError
-        If no runner has a traced run on ``function``, or ``error=True`` and a run
-        has no known minimum.
+        If no runner has a traced run on ``function`` (at ``dim``), the runs span
+        several dimensions and ``dim`` is not given, or ``error=True`` and a run has no
+        known minimum.
     """
     sets = _as_result_sets(runners)
     per_algorithm: dict[str, list[dict[str, Any]]] = {}
+    n_untraced = 0
     for result_set in sets:
-        runs = [
-            r
-            for r in result_set.results
-            if r.get("function") == function and r.get("trace") is not None
-        ]
+        runs = []
+        for r in result_set.results:
+            if r.get("function") != function:
+                continue
+            if dim is not None and r.get("dimension") != dim:
+                continue
+            if r.get("trace") is None:
+                n_untraced += 1
+                continue
+            runs.append(r)
         if runs:
             per_algorithm[result_set.algorithm_name] = runs
+    where = f"{function!r}" if dim is None else f"{function!r} at dim={dim}"
     if not per_algorithm:
-        raise ValueError(
-            f"No traced run on {function!r}; create the runners with record_trace=True."
-        )
+        if n_untraced:
+            raise ValueError(f"The runs on {where} have no trace; {_NO_TRACE_HINT}.")
+        raise ValueError(f"No run on {where}.")
+    found_dims = sorted(
+        {
+            int(r["dimension"])
+            for runs in per_algorithm.values()
+            for r in runs
+            if r.get("dimension") is not None
+        }
+    )
+    if len(found_dims) > 1:
+        raise ValueError(f"{function!r} was run at dimensions {found_dims}; pass dim= to pick one.")
     if budgets is None:
         largest = max(
             max(int(r.get("n_evals") or 1), 1) for runs in per_algorithm.values() for r in runs

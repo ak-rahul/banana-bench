@@ -219,3 +219,50 @@ class TestInstanceSpec:
         with pytest.raises(ValueError):
             InstanceSpec(margin=0.6)
         assert InstanceSpec(rotate=True, ids=(1,)).to_dict()["ids"] == [1]
+
+    @pytest.mark.parametrize("ids", [[1.5], [True], ["2"]])
+    def test_ids_must_be_integers(self, ids):
+        with pytest.raises(TypeError, match="ids must be an integer"):
+            InstanceSpec(ids=ids)
+
+    def test_numpy_integer_ids_are_accepted(self):
+        assert InstanceSpec(ids=np.arange(1, 3)).ids == (1, 2)
+
+
+class TestInstanceIdValidation:
+    @pytest.mark.parametrize("bad", [2.5, 2.0, True, np.True_, "3", None])
+    def test_non_integer_ids_are_refused(self, bad):
+        # 2.5 used to be truncated to 2: a second name for instance 2.
+        with pytest.raises(TypeError, match="instance_id must be an integer"):
+            make_instance("sphere", bad, dim=2)
+        with pytest.raises(TypeError, match="instance_id must be an integer"):
+            instance_rng("sphere", 2, bad)
+
+    def test_numpy_integer_id_is_the_same_instance(self):
+        a = make_instance("sphere", np.int64(4), dim=2)
+        b = make_instance("sphere", 4, dim=2)
+        assert a.name == b.name == "sphere@4"
+        np.testing.assert_array_equal(a.optimal_point, b.optimal_point)
+
+
+class TestSafetyByIdentity:
+    def test_user_problem_with_a_safe_name_is_refused(self):
+        """Safety is the registry function's property, not its name's."""
+        impostor = ScalarProblem(
+            "sphere",
+            lambda x: float(-np.sum(x**2)),
+            [(-1, 1)],
+            dim=2,
+            known_minimum=0.0,
+            optimal_points=[0.0, 0.0],
+        )
+        with pytest.raises(ValueError, match="different function than the registry"):
+            make_instance(impostor, 1)
+        assert make_instance(impostor, 1, force=True).name == "sphere@1"
+
+    def test_registry_problem_is_accepted(self):
+        assert make_instance(get_problem("sphere", dim=3), 1).name == "sphere@1"
+
+    def test_unsafe_function_message(self):
+        with pytest.raises(ValueError, match="isn't proven global"):
+            make_instance("michalewicz", 1)

@@ -5,16 +5,36 @@ This module provides 3D surface plots and contour plots using Plotly,
 allowing for interactive exploration of the fitness landscapes.
 """
 
+from __future__ import annotations
+
+import importlib.util
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
-try:
-    import plotly.graph_objects as go
+# Checked without importing: plotly is heavy, and `import bananabench` must stay light.
+# `_check_plotly()` imports it on first use.
+PLOTLY_AVAILABLE = importlib.util.find_spec("plotly") is not None
 
-    PLOTLY_AVAILABLE = True
-except ImportError:
-    PLOTLY_AVAILABLE = False
+go: Any = None
+
+
+def _check_plotly() -> None:
+    """Check that plotly is available, and import it on first use.
+
+    Every plotting function calls this before touching ``go``.
+    """
+    global go
+    if not PLOTLY_AVAILABLE:
+        raise ImportError(
+            "Plotly is required for interactive visualizations. "
+            "Install with: pip install 'banana-bench[interactive]'"
+        )
+    if go is None:
+        import plotly.graph_objects as _go
+
+        go = _go
 
 
 def _generate_grid(
@@ -66,10 +86,7 @@ def plot_surface_interactive(
     plotly.graph_objects.Figure
         The generated Plotly figure.
     """
-    if not PLOTLY_AVAILABLE:
-        raise ImportError(
-            "Plotly is required for interactive visualizations. Run `pip install plotly`."
-        )
+    _check_plotly()
 
     X, Y, Z = _generate_grid(func, bounds, resolution)
 
@@ -111,10 +128,7 @@ def plot_contour_interactive(
     """
     Create an interactive 2D contour plot using Plotly.
     """
-    if not PLOTLY_AVAILABLE:
-        raise ImportError(
-            "Plotly is required for interactive visualizations. Run `pip install plotly`."
-        )
+    _check_plotly()
 
     X, Y, Z = _generate_grid(func, bounds, resolution)
 
