@@ -7,8 +7,6 @@ including bounds normalization, point generation, and coordinate transformations
 License: MIT
 """
 
-from typing import List, Optional, Tuple, Union
-
 import numpy as np
 
 
@@ -28,9 +26,7 @@ def _format_value(value: float, width: int = 0, precision: int = 4) -> str:
     return f"{value:>{width}.{precision}f}"
 
 
-def normalize_bounds(
-    bounds_raw: Union[List, Tuple, np.ndarray], dim: int
-) -> List[Tuple[float, float]]:
+def normalize_bounds(bounds_raw: list | tuple | np.ndarray, dim: int) -> list[tuple[float, float]]:
     """
     Normalize bounds to standard format: [(min, max), (min, max), ...].
 
@@ -102,7 +98,7 @@ def normalize_bounds(
     )
 
 
-def generate_random_point(bounds: List[Tuple[float, float]], method: str = "uniform") -> np.ndarray:
+def generate_random_point(bounds: list[tuple[float, float]], method: str = "uniform") -> np.ndarray:
     """
     Generate a random point within the specified bounds.
 
@@ -152,7 +148,7 @@ def generate_random_point(bounds: List[Tuple[float, float]], method: str = "unif
 
 
 def check_bounds(
-    point: np.ndarray, bounds: List[Tuple[float, float]], tolerance: float = 1e-10
+    point: np.ndarray, bounds: list[tuple[float, float]], tolerance: float = 1e-10
 ) -> bool:
     """
     Check if a point is within the specified bounds.
@@ -186,7 +182,7 @@ def check_bounds(
     return bool(np.all((point >= lower - tolerance) & (point <= upper + tolerance)))
 
 
-def scale_to_unit(point: np.ndarray, bounds: List[Tuple[float, float]]) -> np.ndarray:
+def scale_to_unit(point: np.ndarray, bounds: list[tuple[float, float]]) -> np.ndarray:
     """
     Scale point from original bounds to unit hypercube [0, 1]^n.
 
@@ -215,7 +211,7 @@ def scale_to_unit(point: np.ndarray, bounds: List[Tuple[float, float]]) -> np.nd
     return (point - lower) / (upper - lower)
 
 
-def scale_from_unit(point: np.ndarray, bounds: List[Tuple[float, float]]) -> np.ndarray:
+def scale_from_unit(point: np.ndarray, bounds: list[tuple[float, float]]) -> np.ndarray:
     """
     Scale point from unit hypercube [0, 1]^n to original bounds.
 
@@ -244,7 +240,7 @@ def scale_from_unit(point: np.ndarray, bounds: List[Tuple[float, float]]) -> np.
     return lower + point * (upper - lower)
 
 
-def clip_to_bounds(point: np.ndarray, bounds: List[Tuple[float, float]]) -> np.ndarray:
+def clip_to_bounds(point: np.ndarray, bounds: list[tuple[float, float]]) -> np.ndarray:
     """
     Clip point to be within bounds.
 
@@ -273,7 +269,7 @@ def clip_to_bounds(point: np.ndarray, bounds: List[Tuple[float, float]]) -> np.n
     return np.clip(point, lower, upper)
 
 
-def get_bounds_range(bounds: List[Tuple[float, float]]) -> np.ndarray:
+def get_bounds_range(bounds: list[tuple[float, float]]) -> np.ndarray:
     """
     Get the range (width) of each dimension.
 
@@ -296,7 +292,7 @@ def get_bounds_range(bounds: List[Tuple[float, float]]) -> np.ndarray:
     return bounds[:, 1] - bounds[:, 0]
 
 
-def get_bounds_center(bounds: List[Tuple[float, float]]) -> np.ndarray:
+def get_bounds_center(bounds: list[tuple[float, float]]) -> np.ndarray:
     """
     Get the center point of the bounds.
 
@@ -319,7 +315,7 @@ def get_bounds_center(bounds: List[Tuple[float, float]]) -> np.ndarray:
     return (bounds[:, 0] + bounds[:, 1]) / 2
 
 
-def generate_grid_points(bounds: List[Tuple[float, float]], points_per_dim: int = 10) -> np.ndarray:
+def generate_grid_points(bounds: list[tuple[float, float]], points_per_dim: int = 10) -> np.ndarray:
     """
     Generate a grid of points within bounds.
 
@@ -357,7 +353,7 @@ def generate_grid_points(bounds: List[Tuple[float, float]], points_per_dim: int 
 
 
 def calculate_distance_to_optimum(
-    point: np.ndarray, optimal_point: Union[np.ndarray, List[np.ndarray]]
+    point: np.ndarray, optimal_point: np.ndarray | list[np.ndarray]
 ) -> float:
     """
     Calculate Euclidean distance to nearest optimal point.

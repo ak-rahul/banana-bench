@@ -26,7 +26,7 @@ already relies on implicitly:
    constraint violation wins.
 """
 
-from typing import Sequence, Tuple
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -34,12 +34,12 @@ __all__ = ["constraint_violation", "is_feasible", "feasibility_compare"]
 
 # The `(objective, inequality_violations, equality_violations)` shape every
 # g_suite/engineering function returns.
-ConstrainedResult = Tuple[float, Sequence[float], Sequence[float]]
+ConstrainedResult = tuple[float, Sequence[float], Sequence[float]]
 
 
 def constraint_violation(
-    inequality_violations: Sequence[float] = (),
-    equality_violations: Sequence[float] = (),
+    inequality_violations: Sequence[float] | np.ndarray = (),
+    equality_violations: Sequence[float] | np.ndarray = (),
     tol: float = 1e-6,
 ) -> float:
     """
@@ -73,8 +73,8 @@ def constraint_violation(
 
 
 def is_feasible(
-    inequality_violations: Sequence[float] = (),
-    equality_violations: Sequence[float] = (),
+    inequality_violations: Sequence[float] | np.ndarray = (),
+    equality_violations: Sequence[float] | np.ndarray = (),
     tol: float = 1e-6,
 ) -> bool:
     """

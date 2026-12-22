@@ -55,7 +55,9 @@ License: MIT
 """
 
 import importlib.util
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
+import warnings
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -78,6 +80,9 @@ __all__ = [
     "histories_from_runners",
     "ert_from_runners",
     "performance_profile_from_runners",
+    "best_so_far_at",
+    "fixed_budget",
+    "fixed_budget_from_runners",
     "statistical_comparison",
     "CENTER_BIAS_FUNCTIONS",
     "center_bias_test",
@@ -95,8 +100,42 @@ _NEMENYI_Q = {
 }
 
 
-def _sorted_keys(mappings: Sequence[Mapping[Any, Any]]) -> List[Any]:
-    keys: Dict[Any, None] = {}
+class _ResultSet:
+    """A named list of run results: what the analysis adapters read from a runner."""
+
+    def __init__(self, algorithm_name: str, results: list[dict[str, Any]]) -> None:
+        self.algorithm_name = algorithm_name
+        self.results = results
+
+
+def _as_result_sets(items: Any) -> list[Any]:
+    """
+    Normalize the adapters' input: runners (anything with ``algorithm_name`` and
+    ``results``), or lists of result dicts such as ``load_results`` returns. A list
+    is split by each result's ``algorithm`` field, so one saved file holding several
+    algorithms gives one entry per algorithm.
+    """
+    if hasattr(items, "results") and hasattr(items, "algorithm_name"):
+        items = [items]
+    sets: list[Any] = []
+    for item in items:
+        if hasattr(item, "results") and hasattr(item, "algorithm_name"):
+            sets.append(item)
+            continue
+        if isinstance(item, Mapping):
+            raise TypeError("Pass a list of runners or of result lists, not a single result dict.")
+        rows = list(item)
+        if not all(isinstance(r, Mapping) for r in rows):
+            raise TypeError("Expected a runner or a list of result dicts.")
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            groups.setdefault(str(r.get("algorithm", "UnnamedAlgorithm")), []).append(dict(r))
+        sets.extend(_ResultSet(name, rs) for name, rs in groups.items())
+    return sets
+
+
+def _sorted_keys(mappings: Sequence[Mapping[Any, Any]]) -> list[Any]:
+    keys: dict[Any, None] = {}
     for mapping in mappings:
         for key in mapping:
             keys.setdefault(key, None)
@@ -113,8 +152,8 @@ def _sorted_keys(mappings: Sequence[Mapping[Any, Any]]) -> List[Any]:
 
 def performance_profile(
     costs: Mapping[str, Mapping[Any, float]],
-    taus: Optional[np.ndarray] = None,
-) -> Tuple[np.ndarray, Dict[str, np.ndarray]]:
+    taus: np.ndarray | None = None,
+) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """
     Dolan–Moré performance profiles.
 
@@ -241,12 +280,12 @@ def expected_running_time(evals_to_target: Sequence[float], total_evals: Sequenc
 
 
 def data_profile(
-    histories: Mapping[str, Mapping[Any, Tuple[float, Any]]],
+    histories: Mapping[str, Mapping[Any, tuple[float, Any]]],
     dims: Mapping[Any, int],
     tau: float = 1e-3,
-    f_lowest: Optional[Mapping[Any, float]] = None,
-    alphas: Optional[np.ndarray] = None,
-) -> Tuple[np.ndarray, Dict[str, np.ndarray]]:
+    f_lowest: Mapping[Any, float] | None = None,
+    alphas: np.ndarray | None = None,
+) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """
     Moré–Wild data profiles.
 
@@ -333,10 +372,10 @@ def data_profile(
 def runtime_ecdf(
     histories: Mapping[str, Mapping[Any, Any]],
     f_opt: Mapping[Any, float],
-    targets: Optional[Sequence[float]] = None,
-    dims: Optional[Mapping[Any, int]] = None,
-    budgets: Optional[np.ndarray] = None,
-) -> Tuple[np.ndarray, Dict[str, np.ndarray]]:
+    targets: Sequence[float] | None = None,
+    dims: Mapping[Any, int] | None = None,
+    budgets: np.ndarray | None = None,
+) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """
     COCO-style empirical cumulative distribution of runtimes.
 
@@ -377,7 +416,7 @@ def runtime_ecdf(
     target_values: np.ndarray = (
         COCO_TARGETS if targets is None else np.asarray(targets, dtype=float)
     )
-    runtimes: Dict[str, np.ndarray] = {}
+    runtimes: dict[str, np.ndarray] = {}
     problems = _sorted_keys(list(histories.values()))
     for solver, runs in histories.items():
         values = []
@@ -407,14 +446,79 @@ def runtime_ecdf(
 # ---------------------------------------------------------------------------
 
 
+# Why a run can lack a trace: the runner didn't record one, or the results were saved as
+# CSV, which has no trace column.
+_NO_TRACE_HINT = (
+    "create the runners with record_trace=True, and save results as JSON (CSV files "
+    "store no traces)"
+)
+
+
+def _multi_dimension_functions(result_sets: Sequence[Any]) -> set[str]:
+    """Functions that appear at more than one dimension across the result sets."""
+    dims: dict[str, set[int]] = {}
+    for result_set in result_sets:
+        for r in result_set.results:
+            # An invalid_problem run records the dimension that was asked for and
+            # couldn't be built; it must not split a function into a phantom data set.
+            if r.get("status") == "invalid_problem":
+                continue
+            if r.get("dimension") is not None:
+                dims.setdefault(str(r["function"]), set()).add(int(r["dimension"]))
+    return {name for name, found in dims.items() if len(found) > 1}
+
+
+def _run_keys(results: Sequence[Mapping[str, Any]], multi_dim: set[str]) -> list[str]:
+    """
+    One problem-instance key per result, aligned with ``results``.
+
+    ``"<function>#<run>"``; ``"<function>/d<dim>#<run>"`` for a function run at several
+    dimensions; and ``"~2"``, ``"~3"``... appended to a repeated key (``run_suite`` called
+    twice on one function), so no run silently replaces another. Keys depend only on the
+    order of the runs, so runners that followed the same protocol get the same keys.
+    """
+    seen: dict[str, int] = {}
+    keys = []
+    for r in results:
+        label = str(r["function"])
+        if label in multi_dim and r.get("dimension") is not None:
+            label = f"{label}/d{int(r['dimension'])}"
+        key = f"{label}#{r.get('run', 1)}"
+        seen[key] = seen.get(key, 0) + 1
+        keys.append(key if seen[key] == 1 else f"{key}~{seen[key]}")
+    return keys
+
+
+def _run_known_minimum(r: Mapping[str, Any]) -> float | None:
+    """A run's known minimum: its own ``known_minimum``, or for results saved before 0.5.0
+    (whose failed runs have no such key) the registry problem's at the run's dimension.
+
+    ``get_problem`` knows which minima hold at a dimension: sphere's at any, schwefel2_26's
+    scaled, michalewicz's only at its documented ones. The raw registry entry is only right
+    at ``default_dim``.
+    """
+    if "known_minimum" in r:
+        return None if r["known_minimum"] is None else float(r["known_minimum"])
+    from .problems import get_problem
+
+    try:
+        problem = get_problem(str(r["function"]), r.get("dimension"), suite="scalar")
+    except (KeyError, TypeError, ValueError):
+        return None  # not a registry function, or not at this dimension
+    known = getattr(problem, "known_minimum", None)
+    return None if known is None else float(known)
+
+
 def histories_from_runners(
     runners: Sequence["BenchmarkRunner"],
-) -> Tuple[Dict[str, Dict[str, Tuple[float, np.ndarray]]], Dict[str, float], Dict[str, int]]:
+) -> tuple[dict[str, dict[str, tuple[float, np.ndarray]]], dict[str, float], dict[str, int]]:
     """
     Collect traces from runners that used ``record_trace=True``.
 
     Each (function, run) pair becomes one problem instance, keyed
-    ``"<function>#<run>"``, the way COCO treats repeated runs as instances.
+    ``"<function>#<run>"``, the way COCO treats repeated runs as instances. A
+    function run at several dimensions is keyed ``"<function>/d<dim>#<run>"``, and a
+    repeated key gets ``"~2"``, ``"~3"``... appended, so no run replaces another.
 
     Returns
     -------
@@ -432,33 +536,30 @@ def histories_from_runners(
         If a runner has no successful traced runs, or two runners share an
         algorithm name.
     """
-    histories: Dict[str, Dict[str, Tuple[float, np.ndarray]]] = {}
-    f_opt: Dict[str, float] = {}
-    dims: Dict[str, int] = {}
+    runners = _as_result_sets(runners)
+    multi_dim = _multi_dimension_functions(runners)
+    histories: dict[str, dict[str, tuple[float, np.ndarray]]] = {}
+    f_opt: dict[str, float] = {}
+    dims: dict[str, int] = {}
     for runner in runners:
         name = runner.algorithm_name
         if name in histories:
             raise ValueError(f"Two runners share the algorithm name {name!r}.")
-        runs: Dict[str, Tuple[float, np.ndarray]] = {}
-        for r in runner.results:
+        runs: dict[str, tuple[float, np.ndarray]] = {}
+        for key, r in zip(_run_keys(runner.results, multi_dim), runner.results, strict=True):
             if "trace" not in r:
                 continue
-            key = f"{r['function']}#{r.get('run', 1)}"
             runs[key] = (
                 float(r["first_cost"]) if r.get("first_cost") is not None else np.nan,
                 np.asarray(r["trace"], dtype=float).reshape(-1, 2),
             )
-            if "known_minimum" in r:
-                f_opt[key] = float(r["known_minimum"])
-            else:
-                from .metadata import get_function_info
-
-                f_opt[key] = float(get_function_info(r["function"])["known_minimum"])
+            # None (no known minimum) becomes NaN: no run reaches a NaN target.
+            known = _run_known_minimum(r)
+            f_opt[key] = np.nan if known is None else known
             dims[key] = int(r["dimension"])
         if not runs:
             raise ValueError(
-                f"Runner {name!r} has no traced runs; create it with record_trace=True "
-                "and call run_suite() first."
+                f"Runner {name!r} has no traced runs; call run_suite() first, and {_NO_TRACE_HINT}."
             )
         histories[name] = runs
     return histories, f_opt, dims
@@ -466,13 +567,13 @@ def histories_from_runners(
 
 def ert_from_runners(
     runners: Sequence["BenchmarkRunner"], target: float = 1e-8
-) -> Dict[str, Dict[str, float]]:
+) -> dict[str, dict[str, float]]:
     """
     Expected running time per algorithm and function.
 
     Parameters
     ----------
-    runners : sequence of BenchmarkRunner
+    runners : sequence of BenchmarkRunner or of result lists
         Runners that used ``record_trace=True``.
     target : float, default=1e-8
         Absolute precision: a run succeeds once ``f - known_minimum <= target``.
@@ -480,21 +581,25 @@ def ert_from_runners(
     Returns
     -------
     dict
-        ``{algorithm_name: {function: ERT}}`` (``inf`` where no run succeeded).
+        ``{algorithm_name: {function: ERT}}`` (``inf`` where no run succeeded). A
+        function run at several dimensions appears once per dimension, as
+        ``"<function>/d<dim>"``.
     """
+    runners = _as_result_sets(runners)
     histories, f_opt, _ = histories_from_runners(runners)
+    multi_dim = _multi_dimension_functions(runners)
     totals = {
         runner.algorithm_name: {
-            f"{r['function']}#{r.get('run', 1)}": float(r.get("n_evals", np.nan))
-            for r in runner.results
+            key: float(r.get("n_evals", np.nan))
+            for key, r in zip(_run_keys(runner.results, multi_dim), runner.results, strict=True)
         }
         for runner in runners
     }
-    table: Dict[str, Dict[str, float]] = {}
+    table: dict[str, dict[str, float]] = {}
     for name, runs in histories.items():
-        per_function: Dict[str, Tuple[List[float], List[float]]] = {}
+        per_function: dict[str, tuple[list[float], list[float]]] = {}
         for key, (_, trace) in runs.items():
-            function = key.rsplit("#", 1)[0]
+            function = key.rsplit("#", 1)[0]  # "<function>" or "<function>/d<dim>"
             rts, tots = per_function.setdefault(function, ([], []))
             rts.append(evaluations_to_target(trace, f_opt[key] + target))
             tots.append(totals[name][key])
@@ -507,8 +612,8 @@ def ert_from_runners(
 def performance_profile_from_runners(
     runners: Sequence["BenchmarkRunner"],
     target: float = 1e-8,
-    taus: Optional[np.ndarray] = None,
-) -> Tuple[np.ndarray, Dict[str, np.ndarray]]:
+    taus: np.ndarray | None = None,
+) -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """
     Performance profiles using expected running time to ``target`` as the cost.
 
@@ -517,6 +622,217 @@ def performance_profile_from_runners(
     a failure for that algorithm.
     """
     return performance_profile(ert_from_runners(runners, target=target), taus=taus)
+
+
+# ---------------------------------------------------------------------------
+# Fixed-budget analysis
+# ---------------------------------------------------------------------------
+
+
+def best_so_far_at(trace: Any, budget: float) -> float:
+    """
+    Best value a run had reached after ``budget`` evaluations.
+
+    Parameters
+    ----------
+    trace : array-like, shape (k, 2)
+        Best-so-far trace: ``(evaluation_index, best_value)`` rows in increasing
+        index order, as ``TrackedFunction.trace`` and ``record_trace=True`` store.
+    budget : float
+        Number of evaluations.
+
+    Returns
+    -------
+    float
+        The best value among rows with ``evaluation_index <= budget``. A run that
+        stopped before ``budget`` keeps its final best: it can't improve after its
+        last evaluation. NaN when the run had made no evaluation by ``budget``.
+
+    Examples
+    --------
+    >>> best_so_far_at([[1, 9.0], [4, 3.0], [10, 1.0]], 5)
+    3.0
+    """
+    trace = np.asarray(trace, dtype=float).reshape(-1, 2)
+    if trace.shape[0] == 0:
+        return float("nan")
+    reached = trace[:, 0] <= budget
+    if not np.any(reached):
+        return float("nan")
+    values = trace[reached, 1]
+    finite = values[np.isfinite(values)]
+    return float(np.min(finite)) if finite.size else float(values[-1])
+
+
+def fixed_budget(
+    traces: Sequence[Any],
+    budgets: Sequence[float],
+    f_opt: float | Sequence[float] | None = None,
+    quantiles: Sequence[float] = (0.25, 0.5, 0.75),
+) -> dict[str, Any]:
+    """
+    Fixed-budget view of repeated runs on one problem: the distribution of the
+    best-so-far value (or error) at each budget.
+
+    Fixed-target measures (ERT, runtime ECDFs) ask how long a solver takes to
+    reach a target; fixed-budget measures ask how good its result is after a
+    given number of evaluations. They answer different questions, and the
+    second is the natural one when the budget is set in advance. IOHanalyzer
+    (Wang, Vermetten, Ye, Doerr & Bäck 2022, ACM TELO 2(1); arXiv:2007.03953)
+    offers both views; this is the fixed-budget one.
+
+    Parameters
+    ----------
+    traces : sequence of array-like
+        One best-so-far trace per run (see :func:`best_so_far_at`).
+    budgets : sequence of float
+        Evaluation counts to report at.
+    f_opt : float or sequence of float, optional
+        Known minimum, one value or one per run (instances can differ). When
+        given, the values are errors ``best - f_opt``; otherwise raw values.
+    quantiles : sequence of float, default=(0.25, 0.5, 0.75)
+        Quantiles over runs to report at each budget.
+
+    Returns
+    -------
+    dict
+        ``budgets`` (array), ``mean`` (array over budgets), ``quantiles``
+        (``{q: array}``), ``values`` (array of shape ``(n_runs, n_budgets)``)
+        and ``n_runs``. Statistics ignore runs with no evaluation yet (NaN).
+
+    Examples
+    --------
+    >>> res = fixed_budget([[[1, 4.0], [3, 1.0]], [[1, 2.0]]], budgets=[1, 3])
+    >>> res["mean"].tolist()
+    [3.0, 1.5]
+    """
+    budgets_array = np.asarray(budgets, dtype=float).reshape(-1)
+    if budgets_array.size == 0:
+        raise ValueError("budgets must not be empty.")
+    if not traces:
+        raise ValueError("fixed_budget needs at least one trace.")
+    for q in quantiles:
+        if not 0.0 <= q <= 1.0:
+            raise ValueError(f"quantiles must be in [0, 1], got {q}.")
+    values = np.array(
+        [[best_so_far_at(trace, b) for b in budgets_array] for trace in traces], dtype=float
+    )
+    if f_opt is not None:
+        offsets = np.broadcast_to(np.asarray(f_opt, dtype=float), (len(traces),))
+        values = values - offsets[:, None]
+    with warnings.catch_warnings():
+        # All-NaN columns (a budget before every run's first evaluation) give NaN.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        mean = np.nanmean(values, axis=0)
+        quantile_values = {float(q): np.nanquantile(values, q, axis=0) for q in quantiles}
+    return {
+        "budgets": budgets_array,
+        "mean": mean,
+        "quantiles": quantile_values,
+        "values": values,
+        "n_runs": len(traces),
+    }
+
+
+def fixed_budget_from_runners(
+    runners: Sequence[Any],
+    function: str,
+    budgets: Sequence[float] | None = None,
+    error: bool = True,
+    quantiles: Sequence[float] = (0.25, 0.5, 0.75),
+    n_budgets: int = 20,
+    dim: int | None = None,
+) -> dict[str, dict[str, Any]]:
+    """
+    :func:`fixed_budget` for every algorithm, on one function.
+
+    Parameters
+    ----------
+    runners : sequence of BenchmarkRunner or of result lists
+        Runs recorded with ``record_trace=True``.
+    function : str
+        Function name (the results' ``function`` field).
+    budgets : sequence of float, optional
+        Evaluation counts. Defaults to ``n_budgets`` log-spaced counts from 1 to
+        the largest ``n_evals`` any run on ``function`` used.
+    error : bool, default=True
+        Report errors ``best - known_minimum`` (each run's own minimum, so
+        instances with offsets compare correctly) instead of raw values.
+    quantiles : sequence of float, default=(0.25, 0.5, 0.75)
+        Quantiles over runs.
+    n_budgets : int, default=20
+        Number of default budgets.
+    dim : int, optional
+        Keep only runs at this dimension. Required when ``function`` was run at more
+        than one dimension: values at different dimensions don't belong in one
+        distribution.
+
+    Returns
+    -------
+    dict
+        ``{algorithm_name: fixed_budget(...) result}``.
+
+    Raises
+    ------
+    ValueError
+        If no runner has a traced run on ``function`` (at ``dim``), the runs span
+        several dimensions and ``dim`` is not given, or ``error=True`` and a run has no
+        known minimum.
+    """
+    sets = _as_result_sets(runners)
+    per_algorithm: dict[str, list[dict[str, Any]]] = {}
+    n_untraced = 0
+    for result_set in sets:
+        runs = []
+        for r in result_set.results:
+            if r.get("function") != function:
+                continue
+            if dim is not None and r.get("dimension") != dim:
+                continue
+            if r.get("status") == "invalid_problem":
+                continue  # never built, so never run: neither traced nor untraced
+            if r.get("trace") is None:
+                n_untraced += 1
+                continue
+            runs.append(r)
+        if runs:
+            per_algorithm[result_set.algorithm_name] = runs
+    where = f"{function!r}" if dim is None else f"{function!r} at dim={dim}"
+    if not per_algorithm:
+        if n_untraced:
+            raise ValueError(f"The runs on {where} have no trace; {_NO_TRACE_HINT}.")
+        raise ValueError(f"No run on {where}.")
+    found_dims = sorted(
+        {
+            int(r["dimension"])
+            for runs in per_algorithm.values()
+            for r in runs
+            if r.get("dimension") is not None
+        }
+    )
+    if len(found_dims) > 1:
+        raise ValueError(f"{function!r} was run at dimensions {found_dims}; pass dim= to pick one.")
+    if budgets is None:
+        largest = max(
+            max(int(r.get("n_evals") or 1), 1) for runs in per_algorithm.values() for r in runs
+        )
+        budget_values: Sequence[float] = np.unique(np.round(np.geomspace(1, largest, n_budgets)))
+    else:
+        budget_values = budgets
+    table: dict[str, dict[str, Any]] = {}
+    for name, runs in per_algorithm.items():
+        offsets = None
+        if error:
+            minima = [_run_known_minimum(r) for r in runs]
+            if any(m is None for m in minima):
+                raise ValueError(
+                    f"{function!r} has runs without a known minimum; pass error=False."
+                )
+            offsets = [m for m in minima if m is not None]  # all of them, after the check
+        table[name] = fixed_budget(
+            [r["trace"] for r in runs], budget_values, f_opt=offsets, quantiles=quantiles
+        )
+    return table
 
 
 # ---------------------------------------------------------------------------
@@ -544,12 +860,20 @@ def _holm(p_values: Sequence[float]) -> np.ndarray:
     return adjusted
 
 
-def _per_function_metric(runner: "BenchmarkRunner", metric: str) -> Dict[str, float]:
-    by_function: Dict[str, List[float]] = {}
+def _per_function_metric(
+    runner: "BenchmarkRunner", metric: str, multi_dim: set[str]
+) -> dict[str, float]:
+    """Mean ``metric`` per function, keyed ``"<function>/d<dim>"`` when it spans dimensions."""
+    by_function: dict[str, list[float]] = {}
     for r in runner.results:
-        by_function.setdefault(r["function"], [])
+        if r.get("status") == "invalid_problem":
+            continue  # never built, so it ran nowhere: not a data set
+        label = str(r["function"])
+        if label in multi_dim and r.get("dimension") is not None:
+            label = f"{label}/d{int(r['dimension'])}"
+        by_function.setdefault(label, [])
         if r.get("success") and metric in r and r[metric] is not None:
-            by_function[r["function"]].append(float(r[metric]))
+            by_function[label].append(float(r[metric]))
     return {fn: (float(np.mean(v)) if v else np.inf) for fn, v in by_function.items()}
 
 
@@ -557,13 +881,16 @@ def statistical_comparison(
     runners: Sequence["BenchmarkRunner"],
     metric: str = "error",
     alpha: float = 0.05,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Compare algorithms across functions with non-parametric tests (Demšar 2006).
 
     Each algorithm is summarized per function by the mean of ``metric`` over
     its successful runs (a function with no successful run counts as ``inf``,
-    i.e. the worst). Functions are the "data sets" of Demšar's procedure.
+    i.e. the worst). Functions are the "data sets" of Demšar's procedure; a
+    function run at several dimensions gives one data set per dimension,
+    labelled ``"<function>/d<dim>"``. Runs whose problem couldn't be built
+    (``status="invalid_problem"``) are left out.
 
     - **Friedman test** (three or more algorithms) on per-function ranks, with
       the Iman–Davenport F correction Demšar recommends, average ranks, and the
@@ -574,7 +901,7 @@ def statistical_comparison(
 
     Parameters
     ----------
-    runners : sequence of BenchmarkRunner
+    runners : sequence of BenchmarkRunner or of result lists
         At least two runners, benchmarked on the same functions.
     metric : str, default="error"
         Per-run result key to compare, lower is better (e.g. ``"error"``,
@@ -602,13 +929,15 @@ def statistical_comparison(
     _check_scipy()
     from scipy import stats as _scipy_stats
 
+    runners = _as_result_sets(runners)
     if len(runners) < 2:
         raise ValueError("statistical_comparison needs at least 2 runners.")
     names = [r.algorithm_name for r in runners]
     if len(set(names)) != len(names):
         raise ValueError("Every runner needs a distinct algorithm_name.")
 
-    metrics = [_per_function_metric(r, metric) for r in runners]
+    multi_dim = _multi_dimension_functions(runners)
+    metrics = [_per_function_metric(r, metric, multi_dim) for r in runners]
     functions = sorted(set.intersection(*(set(m) for m in metrics)))
     if not functions:
         raise ValueError("The runners share no benchmarked function.")
@@ -641,8 +970,8 @@ def statistical_comparison(
             critical_difference = float(q[k - 2] * np.sqrt(k * (k + 1) / (6 * n)))
 
     pairs = [(i, j) for i in range(k) for j in range(i + 1, k)]
-    raw_p: List[float] = []
-    pairwise: List[Dict[str, Any]] = []
+    raw_p: list[float] = []
+    pairwise: list[dict[str, Any]] = []
     for i, j in pairs:
         diff = data[:, i] - data[:, j]
         both_inf = ~np.isfinite(data[:, i]) & ~np.isfinite(data[:, j])
@@ -737,15 +1066,15 @@ _CENTER_BIAS_ERROR_FLOOR = 1e-8
 
 def center_bias_test(
     algorithm: Any,
-    functions: Optional[Sequence[str]] = None,
-    dim: Optional[int] = None,
+    functions: Sequence[str] | None = None,
+    dim: int | None = None,
     n_runs: int = 20,
-    max_evals: Optional[Any] = None,
+    max_evals: Any | None = None,
     shift_fraction: float = 0.1,
     threshold: float = 10.0,
-    seed: Optional[int] = None,
+    seed: int | None = None,
     **algorithm_kwargs: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Kudela's center-bias test: does the algorithm only do well when the optimum
     is at the center of the search space?
@@ -822,10 +1151,24 @@ def center_bias_test(
     names = list(functions) if functions is not None else list(CENTER_BIAS_FUNCTIONS)
     if not names:
         raise ValueError("center_bias_test needs at least one function.")
+    from .problems import get_problem
+
+    # The minimum at the dimension actually run: the registry's is the default
+    # dimension's, which for schwefel2_26 or step at dim 30 is off by thousands.
+    # Checked for every function before anything runs.
+    known_minima: dict[str, float] = {}
+    for name in names:
+        d = dim or get_function_info(name)["default_dim"]
+        known = getattr(get_problem(name, d, suite="scalar"), "known_minimum", None)
+        if known is None:
+            raise ValueError(
+                f"{name!r} has no known minimum at dim={d}; center_bias_test needs one."
+            )
+        known_minima[name] = float(known)
     rng = np.random.default_rng(seed)
     run_seeds = [int(v) for v in rng.integers(0, 2**31 - 1, size=n_runs)]
 
-    def mean_error(func: Any, bounds: Any, known_min: float, budget: Optional[int]) -> float:
+    def mean_error(func: Any, bounds: Any, known_min: float, budget: int | None) -> float:
         errors = []
         for run_seed in run_seeds:
             np.random.seed(run_seed)
@@ -839,9 +1182,9 @@ def center_bias_test(
             errors.append(max(error, _CENTER_BIAS_ERROR_FLOOR))
         return float(np.mean(errors))
 
-    unshifted: Dict[str, float] = {}
-    shifted: Dict[str, float] = {}
-    ratios: Dict[str, float] = {}
+    unshifted: dict[str, float] = {}
+    shifted: dict[str, float] = {}
+    ratios: dict[str, float] = {}
     for name in names:
         info = get_function_info(name)
         d = dim or info["default_dim"]
@@ -854,7 +1197,7 @@ def center_bias_test(
         def shifted_func(x: Any, _f: Any = base, _s: Any = shift) -> float:
             return _f(np.asarray(x, dtype=float) + _s)
 
-        known_min = float(info["known_minimum"])
+        known_min = known_minima[name]
         unshifted[name] = mean_error(base, bounds, known_min, budget)
         shifted[name] = mean_error(shifted_func, bounds, known_min, budget)
         ratios[name] = shifted[name] / unshifted[name]

@@ -24,6 +24,7 @@ try:
         plot_benchmark_summary,
         plot_convergence,
         plot_data_profile,
+        plot_fixed_budget,
         plot_function_2d,
         plot_function_3d,
         plot_performance_profile,
@@ -244,5 +245,79 @@ class TestAnalysisPlots:
 
         taus, profiles = performance_profile({"A": {"p": 1.0, "q": 3.0}, "B": {"p": 2.0, "q": 1.0}})
         fig = plot_performance_profile(taus, profiles)
+        assert len(fig.axes[0].get_lines()) == 2
+        plt.close(fig)
+
+
+class TestFixedBudgetPlot:
+    @staticmethod
+    def _table():
+        from bananabench.analysis import fixed_budget
+
+        traces = [[[1, 4.0], [3, 1.0], [8, 0.0]], [[1, 2.0], [5, 0.5]], [[2, 3.0]]]
+        return {
+            "A": fixed_budget(traces, budgets=[1, 2, 4, 8]),
+            "B": fixed_budget(traces[:2], budgets=[1, 2, 4, 8]),
+        }
+
+    def test_lines_band_and_axes(self, tmp_path):
+        path = tmp_path / "fb.png"
+        fig = plot_fixed_budget(self._table(), save_path=str(path))
+        ax = fig.axes[0]
+        assert ax.get_xscale() == "log" and ax.get_yscale() == "log"
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ["A", "B"]
+        assert len(ax.get_lines()) == 2
+        assert len(ax.collections) == 2  # one quantile band per algorithm
+        assert path.exists()
+        plt.close(fig)
+
+    def test_zero_errors_stay_visible_on_log_axis(self):
+        fig = plot_fixed_budget(self._table())
+        y = fig.axes[0].get_lines()[0].get_ydata()
+        assert np.all(np.asarray(y)[np.isfinite(y)] > 0)
+        plt.close(fig)
+
+    def test_budgets_before_any_evaluation_are_left_blank(self):
+        """NaN > 0 is False, so a NaN median was once drawn at the best error."""
+        from bananabench.analysis import fixed_budget
+
+        table = {"A": fixed_budget([[[2, 4.0], [3, 1.0]]], budgets=[1, 2, 3])}
+        fig = plot_fixed_budget(table, quantile_band=None)
+        y = np.asarray(fig.axes[0].get_lines()[0].get_ydata(), dtype=float)
+        assert np.isnan(y[0]) and y[1:].tolist() == [4.0, 1.0]
+        plt.close(fig)
+
+    def test_linear_axes_without_band(self):
+        fig = plot_fixed_budget(self._table(), quantile_band=None, log_x=False, log_y=False)
+        ax = fig.axes[0]
+        assert ax.get_xscale() == "linear" and ax.get_yscale() == "linear"
+        assert len(ax.collections) == 0
+        plt.close(fig)
+
+    def test_missing_quantile(self):
+        with pytest.raises(ValueError, match="quantile"):
+            plot_fixed_budget(self._table(), quantile_band=(0.1, 0.9))
+        plt.close("all")
+
+    def test_end_to_end_from_runners(self):
+        from bananabench.analysis import fixed_budget_from_runners
+        from bananabench.baselines import one_plus_one_es, random_search
+        from bananabench.benchmarking import BenchmarkRunner
+
+        runners = []
+        for algorithm, name in ((random_search, "RS"), (one_plus_one_es, "ES")):
+            runner = BenchmarkRunner(
+                algorithm,
+                name,
+                n_runs=3,
+                seed=0,
+                max_evals=200,
+                record_trace=True,
+                verbose=False,
+                show_progress=False,
+            )
+            runner.run_suite(["sphere"], dimensions={"sphere": 3})
+            runners.append(runner)
+        fig = plot_fixed_budget(fixed_budget_from_runners(runners, "sphere"))
         assert len(fig.axes[0].get_lines()) == 2
         plt.close(fig)

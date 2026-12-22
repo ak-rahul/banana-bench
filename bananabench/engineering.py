@@ -23,15 +23,15 @@ function in the package taking a plain ``np.ndarray``) rather than
 rounding internally -- callers wanting the true discrete benchmark should
 round to the nearest integer themselves before evaluating.
 
-``ENGINEERING_SUITE`` is a lightweight registry (function, dim, constraint
-counts, known minimum), deliberately the same shape as ``g_suite.G_SUITE``
-and for the same reason: bounds vary per-variable per-problem in ways that
-don't fit one schema, so they're documented in each function's own
-docstring rather than in the registry. ``get_engineering_function_list()``
-is the accessor.
+``ENGINEERING_SUITE`` is a lightweight registry (function, dim, bounds,
+constraint counts, known minimum, optimal point, sources), deliberately the
+same shape as ``g_suite.G_SUITE``. The bounds and optimal points (added to the
+registry in 0.5.0) are the ones each function's docstring documents.
+``get_engineering_function_list()`` is the accessor.
 """
 
-from typing import Callable, Dict, List, Tuple, TypedDict
+from collections.abc import Callable
+from typing import TypedDict
 
 import numpy as np
 
@@ -191,16 +191,29 @@ def gear_train(x: np.ndarray):
 
 
 class _EngEntry(TypedDict):
-    function: Callable[[np.ndarray], Tuple[float, np.ndarray, np.ndarray]]
+    function: Callable[[np.ndarray], tuple[float, np.ndarray, np.ndarray]]
     dim: int
     n_inequality: int
     n_equality: int
     known_minimum: float
+    bounds: list[tuple[float, float]]
+    optimal_point: list[float]
+    minimum_status: str
+    sources: tuple[str, ...]  # primary source first, then cross-checks
 
 
-ENGINEERING_SUITE: Dict[str, _EngEntry] = {
+ENGINEERING_SUITE: dict[str, _EngEntry] = {
     "spring_design": {
         "function": spring_design,
+        "bounds": [(0.05, 2.0), (0.25, 1.3), (2.0, 15.0)],
+        "optimal_point": [0.051690, 0.356750, 11.287126],
+        "minimum_status": "best-known",
+        "sources": (
+            "Belegundu, A. (1982). A Study of Mathematical Programming Methods for Structural "
+            "Optimization. PhD thesis, University of Iowa.",
+            "Yang, X.-S. & Deb, S. (2010). Engineering Optimisation by Cuckoo Search. "
+            "IJMMNO 1(4), 330-343.",
+        ),
         "dim": 3,
         "n_inequality": 4,
         "n_equality": 0,
@@ -208,6 +221,15 @@ ENGINEERING_SUITE: Dict[str, _EngEntry] = {
     },
     "pressure_vessel": {
         "function": pressure_vessel,
+        "bounds": [(0.0625, 6.1875), (0.0625, 6.1875), (10.0, 200.0), (10.0, 200.0)],
+        "optimal_point": [0.8125, 0.4375, 42.0984455958549, 176.6365958424394],
+        "minimum_status": "proven",
+        "sources": (
+            "Kannan, B. K. & Kramer, S. N. (1994). An Augmented Lagrange Multiplier Based Method "
+            "for Mixed Integer Discrete Continuous Optimization. J. Mech. Des. 116, 318-320.",
+            "Yang, X.-S., Huyck, C., Karamanoglu, M. & Khan, N. (2013). True Global Optimality "
+            "of the Pressure Vessel Design Problem. IJBIC 5(6), 329-335.",
+        ),
         "dim": 4,
         "n_inequality": 4,
         "n_equality": 0,
@@ -215,6 +237,20 @@ ENGINEERING_SUITE: Dict[str, _EngEntry] = {
     },
     "welded_beam": {
         "function": welded_beam,
+        "bounds": [(0.1, 2.0), (0.1, 10.0), (0.1, 10.0), (0.1, 2.0)],
+        "optimal_point": [
+            0.205729639786079,
+            3.470488665627977,
+            9.036623910357633,
+            0.205729639786079,
+        ],
+        "minimum_status": "best-known",
+        "sources": (
+            "Ragsdell, K. & Phillips, D. (1976). Optimal Design of a Class of Welded Structures "
+            "Using Geometric Programming. J. Eng. Ind. 98, 1021-1025.",
+            "Yang, X.-S. & Deb, S. (2010). Engineering Optimisation by Cuckoo Search. "
+            "IJMMNO 1(4), 330-343.",
+        ),
         "dim": 4,
         "n_inequality": 7,
         "n_equality": 0,
@@ -222,14 +258,21 @@ ENGINEERING_SUITE: Dict[str, _EngEntry] = {
     },
     "gear_train": {
         "function": gear_train,
+        "bounds": [(12.0, 60.0)] * 4,
+        "optimal_point": [19.0, 16.0, 43.0, 49.0],
+        "minimum_status": "best-known",
+        "sources": (
+            "Sandgren, E. (1990). Nonlinear Integer and Discrete Programming in Mechanical "
+            "Design Optimization. J. Mech. Des. 112(2), 223-229.",
+        ),
         "dim": 4,
         "n_inequality": 0,
         "n_equality": 0,
-        "known_minimum": 2.7e-12,
+        "known_minimum": 2.7008571488865134e-12,
     },
 }
 
 
-def get_engineering_function_list() -> List[str]:
+def get_engineering_function_list() -> list[str]:
     """Return the names of every function in ``ENGINEERING_SUITE``."""
     return list(ENGINEERING_SUITE.keys())

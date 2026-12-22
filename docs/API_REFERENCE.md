@@ -26,6 +26,7 @@ BenchmarkRunner(
     max_evals: Optional[Union[int, Callable[[int], int]]] = None,
     record_trace: bool = False,
     verify: bool = True,
+    instances: Optional[Union[bool, InstanceSpec]] = None,
 )
 ```
 
@@ -51,6 +52,10 @@ BenchmarkRunner(
   score that value. The algorithm's own figure is kept as `reported_cost`, and `cost_mismatch` is
   `True` when the two disagree. `verify=False` scores reported costs unchecked (the pre-0.4.0
   behavior).
+- `instances`: Run on problem instances instead of the plain functions. `True` shifts the optimum;
+  `InstanceSpec(rotate=False, offset=False, split="train", ids=None, margin=0.2)` also rotates
+  and offsets, and picks the split. Run `r` uses instance `r` unless `ids` says otherwise; `ids`
+  needs at least `n_runs` entries, checked when the runner is built. See `instances` below.
 
 Whatever `verify` is set to, a `best_x` without exactly `dim` entries, or containing NaN or inf, and
 a `best_cost` that isn't a finite number, give `status="invalid_result"` instead of a score. A
@@ -58,10 +63,14 @@ a `best_cost` that isn't a finite number, give `status="invalid_result"` instead
 isn't comparable with in-bounds results. `print_summary` warns about such runs.
 
 **Per-run result keys** (`runner.results`): `function`, `dimension`, `algorithm`, `run`, `status`
-(`success`, `budget_exhausted`, `failed`, `invalid_result`, `exception`, `bounds_error`),
+(`success`, `budget_exhausted`, `failed`, `invalid_result`, `invalid_problem`, `exception`),
 `success`, `best_cost`, `reported_cost`, `cost_mismatch`, `out_of_bounds`, `known_minimum`, `error`,
-`distance_to_optimum`, `n_evals`, `max_evals`, `time`, and with `record_trace`, `trace` and
-`first_cost`. Failed runs carry only the keys that apply.
+`distance_to_optimum`, `n_evals`, `max_evals`, `time`, with `record_trace` also `trace`,
+`trace_best_x` and `first_cost`, and with `instances` also `instance` and `split`. Failed runs
+carry only the keys that apply; `known_minimum` is on every run whose problem could be built.
+`invalid_problem` means the problem couldn't be built at the requested dimension (or instance),
+and fails that function only. For a problem with no known minimum, `error` and
+`distance_to_optimum` are `None` and runs are compared on `best_cost`.
 
 #### Methods
 
@@ -69,7 +78,8 @@ isn't comparable with in-bounds results. `print_summary` warns about such runs.
 
 Run the benchmark suite on selected functions.
 
-- `functions`: List of function names (e.g., `['sphere', 'ackley']`). If None, runs all 70+ functions.
+- `functions`: List of function names (e.g., `['sphere', 'ackley']`) or `ScalarProblem`s, mixed
+  freely. If None, runs all 70+ functions.
 - `dimensions`: Dictionary mapping function names to custom dimensions (e.g., `{'sphere': 10}`).
 - `**kwargs`: Additional arguments passed to your optimization algorithm.
 
@@ -77,10 +87,24 @@ Run the benchmark suite on selected functions.
 `time_mean`, `n_evals_mean`, `n_budget_exhausted`, `n_cost_mismatch`, `n_out_of_bounds`,
 `success_rate`, ...).
 
-**`save_results(filepath, format='csv')`**
+**`save_results(filepath, format='csv', metadata=True)`**
 
 Save benchmark results to a file.
 - `format`: 'csv' or 'json'.
+- `metadata`: also write `runner.metadata()` beside the results as `<name>.meta.json`.
+
+**`metadata()`**
+
+The provenance of this runner's results: `results_format_version`, `created` (UTC),
+`banana_bench_version`, NumPy and Python versions, platform, the runner's settings (algorithm,
+seed, runs, budget, verification, instances) and each problem's description and provenance.
+
+**`load_results(filepath) -> (results, metadata)`** (module-level, `from bananabench import
+load_results`)
+
+Read results written by either runner's `save_results`. `metadata` is the sidecar's content, or
+`None` when there is none. The `analysis` adapters accept the returned list wherever they take a
+runner.
 
 A run mixing successes and failures saves correctly under either format — a failed run's result
 dict has fewer keys than a successful one's, and the CSV writer accounts for that (blank cells for
@@ -174,7 +198,9 @@ Run the algorithm across multiple multi-objective problems.
 `time`. If your algorithm raises for a given function, that function's dict instead carries
 `status="exception"`, `success=False`, and `error_message` — one failing function doesn't abort
 the rest of the suite. An `F` that isn't `(n_points, n_objectives)`, an `X` that doesn't match it,
-or non-finite objective values give `status="invalid_result"` with an `error_message`.
+or non-finite objective values give `status="invalid_result"` with an `error_message`. A size or
+objective count the problem can't take, such as a DTLZ dimension below `n_objectives` or a ZDT
+problem asked for three objectives, gives `status="invalid_problem"` for that function only.
 
 **`run_single(function_name, dim=None, reference_point=None, **kwargs)`**
 
@@ -197,9 +223,10 @@ hypervolumes from different problems aren't comparable. Compare them per problem
 
 ### Extended Modules
 
-These modules are imported eagerly (`bananabench.analysis`, `.cec`, `.constraints`,
-`.engineering`, `.g_suite`, `.gradients`, `.multiobjective`, `.plotly_viz`, `.tracking`). All but
-two need nothing beyond NumPy. `plotly_viz` degrades gracefully if `plotly` is not installed
+These modules are imported eagerly (`bananabench.analysis`, `.audit`, `.baselines`, `.cec`,
+`.constraints`, `.engineering`, `.export`, `.g_suite`, `.generators`, `.gradients`, `.instances`,
+`.multiobjective`, `.plotly_viz`, `.problems`, `.provenance`, `.tracking`). Nearly all need nothing
+beyond NumPy; `generators.load_gnbg_mat` needs SciPy. `plotly_viz` degrades gracefully if `plotly` is not installed
 (`pip install 'banana-bench[interactive]'`), and `analysis.statistical_comparison` needs SciPy
 (`pip install 'banana-bench[stats]'`).
 
@@ -226,13 +253,23 @@ two need nothing beyond NumPy. `plotly_viz` degrades gracefully if `plotly` is n
 - `evaluations_to_target(trace, target)`: first evaluation whose best-so-far is `<= target`
   (`inf` if never).
 - Adapters for `BenchmarkRunner(record_trace=True)` output: `histories_from_runners(runners) ->
-  (histories, f_opt, dims)` (each function/run pair is one problem instance),
+  (histories, f_opt, dims)` (each function/run pair is one problem instance, keyed
+  `"<function>#<run>"`; `"<function>/d<dim>#<run>"` when a function ran at several dimensions,
+  and a `~2`, `~3`... suffix on a repeated key, so no run replaces another),
   `ert_from_runners(runners, target=1e-8)`, and `performance_profile_from_runners(runners,
-  target=1e-8)`.
+  target=1e-8)`. Each accepts runners or result lists (from `load_results`).
+- Fixed-budget analysis: `best_so_far_at(trace, budget)`, `fixed_budget(traces, budgets,
+  f_opt=None, quantiles=(0.25, 0.5, 0.75))` returning `budgets`, `mean`, `quantiles`, `values`
+  and `n_runs`, and `fixed_budget_from_runners(runners, function, budgets=None, error=True,
+  quantiles=..., n_budgets=20, dim=None)` returning one such table per algorithm (`dim` is
+  required when the function ran at several dimensions). Plot it with
+  `visualization.plot_fixed_budget(table, quantile_band=(0.25, 0.75), log_x=True, log_y=True)`.
 - `statistical_comparison(runners, metric="error", alpha=0.05) -> dict`: Demšar (2006).
   - Average ranks, the Friedman test with the Iman–Davenport correction, and the Nemenyi critical
     difference (3 or more algorithms).
   - Pairwise Wilcoxon signed-rank tests with Holm's correction.
+  - Each function is one data set; a function run at several dimensions gives one per dimension
+    (`"<function>/d<dim>"`).
   - Returns structured results plus a text `report`.
 - `center_bias_test(algorithm, functions=None, dim=None, n_runs=20, max_evals=None,
   shift_fraction=0.1, threshold=10.0, seed=None, **kwargs) -> dict`: Kudela's (2022) test for
@@ -259,6 +296,71 @@ two need nothing beyond NumPy. `plotly_viz` degrades gracefully if `plotly` is n
 - `CECCompositionFunction(functions, sigma, biases)`: combines several `CECFunction` instances
   into a single weighted composition, a hallmark of the CEC 2017/2020 benchmark suites.
 
+**`problems` — one interface for every problem**
+- `Problem(name, function, bounds, dim=None, properties=None, provenance=None, description=None)`:
+  base class with `kind`, `dim`, a read-only `(dim, 2)` `bounds` array, `lower`/`upper`,
+  `properties` (frozenset), `provenance`, `evaluate(x)`/`__call__`, and `to_dict()`.
+- `ScalarProblem(..., known_minimum=None, optimal_points=None)`: one objective; `optimal_point` is
+  the first minimizer. Wrap any function in one to give it bounds, a minimum and a provenance.
+- `ConstrainedProblem(..., n_inequality, n_equality, known_minimum=None, optimal_points=None)`:
+  `evaluate(x) -> (f, g, h)`, as `g_suite` and `engineering` return.
+- `MultiObjectiveProblem(..., n_objectives, front=None)`: `evaluate(x)` returns the objective
+  vector; `pareto_front(n_points=200)` samples the true front when one is known.
+- `get_problem(name, dim=None, *, suite=None, n_objectives=None)` builds a registered problem;
+  `list_problems(suite=None, kind=None)` lists names. `SUITES` is `("scalar", "constrained",
+  "engineering", "multiobjective")`.
+
+**`provenance` — where a problem comes from**
+- `Provenance(sources=(), cross_checks=(), minimum_status="unknown", notes="")`: frozen record;
+  `to_dict()`. `MINIMUM_STATUSES` lists the statuses, strongest first: `certified`, `proven`,
+  `by-construction`, `analytic`, `documented`, `best-known`, `unknown`.
+- `metadata.get_provenance(name)` gives a scalar function's record.
+
+**`audit` — correctness checks for any problem**
+- `audit_problem(problem, *, n_samples=2000, seed=0, extend=0.0, rtol=1e-9, feasibility_tol=1e-6)
+  -> AuditReport`. `problem` is a `Problem` or a registered name.
+- `AuditReport`: `passed`, `failures`, `warnings`, `report["check_name"]`, `to_dict()`, and a
+  table from `print(report)`. Each `AuditCheck` has `name`, `status` (`pass`, `fail`, `warn`,
+  `skip`), `message` and `details`.
+
+**`instances` — shifted, rotated and offset instances**
+- `make_instance(problem, instance_id, *, rotate=False, offset=False, split="train", margin=0.2,
+  dim=None, force=False) -> ScalarProblem`: `f(R(x - o) + x*) + c`, with `o` uniform in the box
+  shrunk by `margin`, `R` Haar-random (Mezzadri 2007), and `c` in [-1000, 1000] in steps of 0.25.
+  The same arguments always give the same instance; `train` and `test` never overlap.
+  `instance_id` must be a non-negative integer. A problem passed directly to
+  `BenchmarkRunner` keeps its `instance` and `split` in the results.
+- `make_instances(problem, instance_ids, **kwargs)`, `InstanceSpec`,
+  `instance_rng(name, dim, instance_id, split)`, `random_rotation(dim, rng)`.
+- `INSTANCE_SAFE_FUNCTIONS`: the functions whose minimum is global on all of R^n, so moving it
+  keeps it the minimum. A problem qualifies only if it evaluates the registry's own function of
+  that name; anything else needs `force=True`.
+
+**`generators` — the GNBG landscape generator**
+- `GNBG(min_positions, sigmas, h=1.0, mu=0.0, omega=0.0, lambdas=1.0, rotations=None,
+  bounds=(-100, 100), *, name="gnbg", max_evals=None, acceptance_threshold=None, ...)`:
+  `f(x) = min_k {sigma_k + (T(R_k (x - m_k))^T H_k T(R_k (x - m_k)))^lambda_k}` (Gandomi et al.
+  2023). A `ScalarProblem` with `known_minimum = min(sigmas)`; `evaluate_batch(X)`,
+  `component_values(x)`, `parameters()`.
+- `random_gnbg(dim, n_components=1, seed=0, split="train", ...)`: a random instance from the
+  paper's parameter ranges.
+- `load_gnbg_mat(path, name=None, *, check=True)`: an official competition `.mat` file (needs
+  SciPy).
+- `gnbg_transform(y, mu, omega)`, `gnbg_rotation(theta)` (the paper's Algorithm 1).
+
+**`baselines` — reference algorithms**
+- `random_search(func, bounds, max_evals=None, seed=None)` and
+  `one_plus_one_es(func, bounds, max_evals=None, seed=None, sigma0=0.2, min_sigma=1e-12)`. Both
+  return `(best_x, best_f)`, use `max_evals` or the tracked function's budget, and stop on
+  `BudgetExhausted`. The ES accepts an equally good offspring but counts only strict
+  improvements as successes, and caps its step size at `max(1, sigma0)` box widths.
+
+**`export` — interoperability**
+- `to_iohprofiler(runs, directory, *, suite="banana-bench", algorithm_info="", ids=None) ->
+  list[Path]`: IOHprofiler files (format `IOH_FORMAT_VERSION`), one folder per algorithm. Runs
+  need `record_trace=True`.
+- `function_ids(names)`: the function ids it uses (registry position, user problems from 1001).
+
 **`g_suite` — constrained G-function suite**
 - `g01(x)` ... `g24(x)`: the complete classic G-suite (all 24 problems) from the 2006 CEC Special
   Session on Constrained Real-Parameter Optimization. Each returns
@@ -266,9 +368,8 @@ two need nothing beyond NumPy. `plotly_viz` degrades gracefully if `plotly` is n
   `g20`'s documented "best known" point is itself acknowledged as slightly infeasible in the
   source report — treat its `known_minimum` as indicative, not a strict target.
 - `G_SUITE`: registry dict keyed by function name, with `function`, `dim`, `n_inequality`,
-  `n_equality`, and `known_minimum` — a lighter-weight counterpart to `ZDT_SUITE`/
-  `BENCHMARK_SUITE` (no `bounds`/`optimal_point`/`properties`, since those vary in shape per
-  problem in ways that don't fit a single schema cleanly; see each function's own docstring).
+  `n_equality`, `known_minimum` and `bounds` (one `(min, max)` per variable, from the CEC 2006
+  report). `get_problem(name, suite="constrained")` adds the best-known point and provenance.
 - `get_g_function_list()`: registry accessor, analogous to `get_mo_function_list()`.
 
 **`engineering` — classic engineering design suite**
@@ -279,9 +380,8 @@ two need nothing beyond NumPy. `plotly_viz` degrades gracefully if `plotly` is n
   `g_suite`'s convention: each returns `(objective, inequality_violations, equality_violations)`
   as `(float, np.ndarray, np.ndarray)`; none of the four has an equality constraint.
   `gear_train` has no constraints at all beyond its box bounds.
-- `ENGINEERING_SUITE`: registry dict keyed by function name, same shape as `G_SUITE` (`function`,
-  `dim`, `n_inequality`, `n_equality`, `known_minimum`) and for the same reason (bounds vary too
-  much per-problem to fit one schema).
+- `ENGINEERING_SUITE`: registry dict keyed by function name, with the same keys as `G_SUITE`
+  plus `optimal_point`, `minimum_status` and `sources`.
 - `get_engineering_function_list()`: registry accessor, analogous to `get_g_function_list()`.
 
 **`constraints` — feasibility-comparison helper for the G-suite/engineering suites**
@@ -298,22 +398,30 @@ two need nothing beyond NumPy. `plotly_viz` degrades gracefully if `plotly` is n
   violation magnitude — the sum of each violated inequality's positive excess plus each violated
   equality constraint's absolute deviation from zero. `0.0` exactly when `is_feasible` is `True`.
 
-**`multiobjective` — ZDT and DTLZ multi-objective suites**
+**`multiobjective` — ZDT, DTLZ and WFG multi-objective suites**
 - `zdt1(x)` ... `zdt4(x)`, `zdt6(x)`: the five real-valued ZDT problems (ZDT5 is binary-encoded and
   not included). Each returns a 2-element objective array `[f1, f2]` (both minimized) instead of a
   single float.
 - `dtlz1(x, n_objectives=3)` ... `dtlz7(x, n_objectives=3)`: the DTLZ suite (Deb, Thiele, Laumanns
   & Zitzler 2005), for any number of objectives M >= 2, with `n = M + k - 1` variables
   (`k` = 5 for DTLZ1, 10 for DTLZ2–6, 20 for DTLZ7). `dtlz4` also takes `alpha=100`.
-- `ZDT_SUITE`, `DTLZ_SUITE`, and `MO_SUITE` (both). Entries have `function`, `n_objectives`,
-  `default_dim`, `bounds` (a `dim -> [(min, max), ...]` callable) and `properties`; DTLZ entries also
-  have `k` and `optimal_distance_value`.
+- `wfg1(x, n_objectives=3, k=None)` ... `wfg9(...)`: the WFG toolkit problems (Huband,
+  Hingston, Barone & While 2006), for any M >= 2. `k` position parameters (default
+  `wfg_default_k(M)`: 4 for M = 2, else `2(M - 1)`), `l = n - k` distance parameters (default
+  `WFG_DEFAULT_L = 20`; even for WFG2/3), and variable `i` in `[0, 2i]`.
+  `wfg_optimal_solution(name, positions, n_objectives=3, dim=None, k=None)` returns a
+  Pareto-optimal `x` for position values in `[0, 1]^k`.
+- `ZDT_SUITE`, `DTLZ_SUITE`, `WFG_SUITE`, `MO_SUITE` (all three) and `SCALABLE_OBJECTIVE_SUITE`
+  (DTLZ and WFG). Entries have `function`, `n_objectives`, `default_dim`, `bounds` (a
+  `dim -> [(min, max), ...]` callable) and `properties`; DTLZ entries also have `k` and
+  `optimal_distance_value`. `get_mo_provenance(name)` gives each problem's provenance.
 - `get_mo_function_list()`, `get_mo_bounds(name, dim=None, n_objectives=None)`,
   `get_mo_default_dim(name, n_objectives=None)`, `get_mo_n_objectives(name, n_objectives=None)`,
   `get_mo_function(name, n_objectives=None)`: registry accessors. `get_mo_function` binds M for
-  DTLZ.
+  DTLZ and WFG.
 - `get_pareto_front(name, n_points=200, n_objectives=None)`: a sample of the true Pareto front, for
-  use as the reference front in quality indicators.
+  use as the reference front in quality indicators. For DTLZ5/6 with M >= 4 and WFG3 with M >= 3
+  it is the degenerate part of the front only (Ishibuchi, Masuda & Nojima 2016).
 - `das_dennis(n_objectives, n_partitions)`: Das–Dennis uniform points on the simplex,
   `C(H + M - 1, M - 1)` of them.
 - `igd(front, reference_front)`: Inverted Generational Distance between an approximation front and
@@ -343,16 +451,20 @@ two need nothing beyond NumPy. `plotly_viz` degrades gracefully if `plotly` is n
 ### Command-line interface
 
 The `banana-bench` entry point (equivalently `python -m bananabench`) supports `--list`, `--info
-FUNCTION`, `--metadata FUNCTION`, and `--function FUNCTION --values ...` / `--input FILE.csv
+FUNCTION` (documentation, metadata and provenance), `--metadata FUNCTION`, `--audit FUNCTION`
+(runs `audit_problem`, with `--samples N`, `--seed S` and `--output FILE` for a JSON report, and
+exits with status 1 if a check fails; it looks the name up in every suite unless `--suite` is
+given), and `--function FUNCTION --values ...` / `--input FILE.csv
 --output results.json`. All of these accept `--suite {scalar,constrained,engineering,multiobjective}`
 (default `scalar`) to resolve the function name against `BENCHMARK_SUITE`, `g_suite.G_SUITE`
 (`g01`-`g24`), `engineering.ENGINEERING_SUITE` (`spring_design`, `pressure_vessel`, `welded_beam`,
-`gear_train`), or `multiobjective.MO_SUITE` (`zdt1`-`zdt4`, `zdt6`, `dtlz1`-`dtlz7`)
+`gear_train`), or `multiobjective.MO_SUITE` (`zdt1`-`zdt4`, `zdt6`, `dtlz1`-`dtlz7`,
+`wfg1`-`wfg9`)
 respectively. Evaluation output is shaped per suite: `scalar` returns a plain number,
 `constrained`/`engineering` return
 `{"objective": ..., "inequality_violations": [...], "equality_violations": [...]}`, and
 `multiobjective` returns `{"objectives": [f1, ..., fM]}`. `--objectives M` sets the number of
-objectives for DTLZ problems (default 3); it's only valid with `--suite multiobjective`, and ZDT
+objectives for DTLZ and WFG problems (default 3); it's only valid with `--suite multiobjective`, and ZDT
 problems reject anything but 2. `--version` prints the installed version.
 Run `banana-bench --help` for the full flag reference and examples.
 
@@ -362,6 +474,8 @@ banana-bench --function g01 --suite constrained --values 1 1 1 1 1 1 1 1 1 3 3 3
 banana-bench --function spring_design --suite engineering --values 0.05 0.25 2.0
 banana-bench --function zdt1 --suite multiobjective --values 0.5 0 0
 banana-bench --function dtlz2 --suite multiobjective --objectives 3 --values 0.5 0.5 0.5 0.5
+banana-bench --audit rastrigin
+banana-bench --audit wfg4 --objectives 4
 ```
 
 ### `quick_benchmark`

@@ -5,7 +5,7 @@ This module provides wrappers to modify the behavior of benchmark functions,
 such as adding noise, shifting the optimum, or rotating the landscape.
 """
 
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import numpy as np
 
@@ -34,7 +34,7 @@ class NoisyFunction(BenchmarkWrapper):
         func: Callable[[np.ndarray], float],
         noise_type: str = "gaussian",
         scale: float = 0.1,
-        seed: Optional[int] = None,
+        seed: int | None = None,
     ):
         super().__init__(func)
         self.noise_type = noise_type

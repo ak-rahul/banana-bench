@@ -125,6 +125,113 @@ float]`, it works identically on your own research function.
 
 ---
 
+## 🧱 Problems, Provenance and Instances
+
+### Problems
+
+Every registered function is also available as a `Problem`: a named function on a box that knows
+its bounds, its known minimum and minimizers (when there are any), its property tags, and its
+provenance. There are three kinds: `ScalarProblem`, `ConstrainedProblem` (returns
+`(f, g, h)`) and `MultiObjectiveProblem`.
+
+```python
+from bananabench.problems import get_problem, list_problems
+
+p = get_problem('rastrigin', dim=5)
+p.bounds            # (5, 2) array
+p.known_minimum     # 0.0
+p.optimal_point     # array of zeros
+p(p.optimal_point)  # problems are callable
+
+list_problems(suite='constrained')     # g01 ... g24
+get_problem('wfg4', n_objectives=4)    # multi-objective problems take n_objectives
+```
+
+Wrap your own function the same way, and runners treat it like a built-in:
+
+```python
+from bananabench.problems import ScalarProblem, Provenance
+
+mine = ScalarProblem(
+    'my_problem', my_function, bounds=(-5, 5), dim=10,
+    known_minimum=None,   # unknown: runs are scored on best_cost, error is None
+    provenance=Provenance(sources=('Doe et al. (2026)',)),
+)
+runner.run_suite([mine, 'sphere'])
+```
+
+### Provenance
+
+`problem.provenance` records where the definition comes from (`sources`), what it was checked
+against (`cross_checks`), and how the minimum is known (`minimum_status`): `certified` (by
+interval branch and bound), `proven`, `by-construction` (generators), `analytic` (Pareto fronts),
+`documented`, `best-known` or `unknown`. `banana-bench --info NAME` prints it.
+
+### Auditing a Problem
+
+`audit_problem` runs the project's own correctness checks on any problem, built-in or yours:
+
+```python
+from bananabench.audit import audit_problem
+
+report = audit_problem(mine, n_samples=2000, seed=0)
+print(report)        # one line per check
+report.passed        # False if any check failed
+report.failures      # the failed checks
+```
+
+It checks that the output is finite and deterministic, that every documented minimizer lies inside
+the box, that `f(x*)` matches `known_minimum` to 1e-9, and that no sampled point (uniform, box
+corners, face centres) beats it. Constrained problems also need a feasible optimum; for
+multi-objective problems, no sample may dominate a point of the true front. `extend=0.1` also
+samples outside the box. From the command line: `banana-bench --audit NAME` (finds the suite
+itself, and exits with status 1 if a check fails). See `examples/15_problems_and_provenance.py`.
+
+### Instances and Held-Out Splits
+
+An optimizer tuned on functions whose optimum always sits at the same point can learn the point
+instead of learning to optimize. `make_instance` builds COCO-style instances,
+`f_I(x) = f(R(x - o) + x*) + c`: the optimum moves to `o`, optionally with a random rotation `R`
+and value offset `c`, and the minimum stays known exactly.
+
+```python
+from bananabench.instances import make_instance, InstanceSpec
+
+inst = make_instance('rastrigin', 3, dim=10, rotate=True, offset=True, split='test')
+inst.optimal_point, inst.known_minimum
+
+runner = BenchmarkRunner(my_optimizer, n_runs=15, max_evals=lambda d: 1000 * d,
+                         instances=InstanceSpec(rotate=True, split='train'))
+```
+
+Instances are deterministic, seeded by function, dimension, instance id and split, so every
+algorithm sees the same instance and the `train` and `test` streams never overlap: tune on one,
+report on the other. With `instances=`, run `r` uses instance `r`, and results carry `instance`
+and `split`. Only functions whose minimum is provably global on all of R^n can be moved safely;
+`bananabench.instances.INSTANCE_SAFE_FUNCTIONS` lists them (pass `force=True` for your own). See
+`examples/16_instances_and_splits.py`.
+
+### GNBG Landscapes
+
+The Generalized Numerical Benchmark Generator (Gandomi et al. 2023) builds a landscape as the
+minimum of several components, each with its own centre, depth, conditioning, rotation and
+ruggedness, so modality, conditioning and deception can be set independently. The generator
+places the optimum, so its value is known by construction.
+
+```python
+from bananabench import GNBG, random_gnbg, load_gnbg_mat
+
+p = random_gnbg(dim=30, n_components=5, seed=0, split='train')
+q = GNBG(min_positions=[[0, 0]], sigmas=[0.0], lambdas=[0.5])   # explicit parameters
+official = load_gnbg_mat('f16.mat')   # an official competition instance (needs SciPy)
+```
+
+The 24 official instances (arXiv:2312.07034) aren't bundled because their files carry no licence;
+`load_gnbg_mat` reads a downloaded file and checks its stored optimum against its own formula. See
+`examples/17_gnbg.py`.
+
+---
+
 ## 🔬 Systematic Benchmarking
 
 The `BenchmarkRunner` class allows for rigorous testing of optimization algorithms.
@@ -293,7 +400,8 @@ result['pairwise']             # per-pair p-values, Holm-adjusted p-values, and 
 ```
 
 Each algorithm is summarized per function by its mean `metric` over successful runs. A function
-with no successful run ranks it last. Use `metric='n_evals'` or `metric='time'` to compare cost
+with no successful run ranks it last. A function run at several dimensions counts as one data set
+per dimension, labelled `"<function>/d<dim>"`. Use `metric='n_evals'` or `metric='time'` to compare cost
 instead of quality.
 
 ### Testing for Center Bias
@@ -319,6 +427,62 @@ stay near 1. The default functions include `schwefel2_26`, whose optimum isn't a
 control: its ratio should stay near 1 even for a biased algorithm. To make your own comparisons
 robust to this, also benchmark on shifted functions (`ShiftedFunction`, or `cec.CECFunction` with a
 `shift_vector`). See `examples/14_center_bias.py`.
+
+### Baselines
+
+`bananabench.baselines` has two reference algorithms with the runner's signature:
+`random_search` and `one_plus_one_es`, a (1+1)-ES with the 1/5th success rule that restarts when
+its step size collapses (ties move the parent without counting as successes, so the step size
+stays bounded on plateaus). Both respect the budget and are reproducible under the runner's seeds.
+Any optimizer worth reporting should beat them on the same budget.
+
+### Saving and Reloading Results
+
+`save_results` also writes a `<name>.meta.json` sidecar: package, NumPy and Python versions,
+platform, time, seed, runs, budget, instance settings, and each problem's provenance
+(`runner.metadata()` returns the same record; pass `metadata=False` to skip the file).
+`load_results` reads both back, and every `*_from_runners` analysis function accepts plain result
+lists as well as runners, so an analysis can be reproduced from the files alone:
+
+```python
+from bananabench import load_results
+from bananabench.analysis import ert_from_runners
+
+results, metadata = load_results('results.json')   # metadata is None without a sidecar
+ert_from_runners([results], target=1e-6)
+```
+
+### Fixed-Budget Analysis
+
+Fixed-target measures (ERT, runtime ECDFs) ask how long a solver takes to reach a target.
+Fixed-budget measures ask how good its result is after a given number of evaluations, the natural
+question when the budget is set in advance:
+
+```python
+from bananabench.analysis import fixed_budget_from_runners
+from bananabench.visualization import plot_fixed_budget
+
+table = fixed_budget_from_runners([runner_a, runner_b], 'rosenbrock', budgets=[100, 1000, 10000])
+table['MyOptimizer']['quantiles'][0.5]    # median error at each budget
+plot_fixed_budget(table)                  # medians with interquartile bands
+```
+
+Runs need `record_trace=True`, and saved results must be JSON (CSV files store no traces). Errors
+are measured against each run's own minimum, so instances with offsets compare correctly. Pass
+`dim=` when the function ran at more than one dimension. `analysis.fixed_budget` works on raw traces. See
+`examples/19_fixed_budget.py`.
+
+### Exporting to IOHanalyzer
+
+```python
+from bananabench import to_iohprofiler
+
+to_iohprofiler([runner_a, runner_b], 'ioh_data')
+```
+
+writes one folder per algorithm in the IOHprofiler format (JSON meta files and `.dat` traces),
+ready to zip and upload to IOHanalyzer. Runs need `record_trace=True`; instance ids carry through.
+See `examples/18_iohprofiler_export.py`.
 
 ## 🧩 Advanced Usage
 
@@ -442,7 +606,8 @@ Requires Optuna (`pip install optuna`); it's not a `bananabench` dependency.
 
 `BenchmarkRunner` assumes a single scalar cost, which doesn't fit multi-objective problems --
 `MOBenchmarkRunner` is the counterpart for those, run against the bundled ZDT suite
-(`zdt1`-`zdt4`, `zdt6`, bi-objective) and DTLZ suite (`dtlz1`-`dtlz7`, any number of objectives).
+(`zdt1`-`zdt4`, `zdt6`, bi-objective), DTLZ suite (`dtlz1`-`dtlz7`) and WFG suite (`wfg1`-`wfg9`),
+the last two for any number of objectives.
 
 A multi-objective algorithm has a different signature than a single-objective one: it takes the
 number of objectives and returns a whole population of candidate solutions, not a single best
@@ -481,7 +646,9 @@ successful runs.
 ### Many-Objective Problems (DTLZ)
 
 DTLZ problems take the number of objectives as a parameter. Set it on the runner. ZDT problems stay
-bi-objective, and asking for more raises `ValueError`.
+bi-objective: with `n_objectives` set to anything but 2, a ZDT problem in the suite fails with
+`status="invalid_problem"` and the rest of the suite runs. An `n_objectives` no problem can take
+(below 2, or not an integer) raises when the runner is created.
 
 ```python
 runner = MOBenchmarkRunner(random_search_mo, algorithm_name='RandomSearch',
@@ -498,6 +665,27 @@ reaches the budget is scored on the non-dominated set of everything it evaluated
 
 `das_dennis(M, H)` gives uniformly spaced reference points on the simplex. See
 `examples/13_many_objective_dtlz.py`.
+
+### The WFG Toolkit
+
+WFG1–9 (Huband, Hingston, Barone & While 2006) combine front shapes (linear, convex, concave,
+mixed, disconnected) with transformations that add bias, multimodality, deception and
+non-separability. Each takes `n_objectives` and `k` position parameters (default 4 for two
+objectives, `2(M - 1)` otherwise); the other `l = n - k` variables are distance parameters
+(default 20), and variable `i` ranges over `[0, 2i]`:
+
+```python
+from bananabench import multiobjective as mo
+
+f = mo.wfg4(x, n_objectives=3)                    # x has k + l = 24 variables
+z = mo.wfg_optimal_solution('wfg9', positions)    # a Pareto-optimal solution, positions in [0, 1]^k
+front = mo.get_pareto_front('wfg2', n_objectives=3)
+```
+
+DTLZ5/6 (four or more objectives) and WFG3 (three or more) were designed with degenerate fronts,
+but their true fronts also have a non-degenerate part (Ishibuchi, Masuda & Nojima 2016).
+`get_pareto_front` returns the degenerate part, so IGD against it ignores the rest. See
+`examples/20_wfg.py`.
 
 ### Working with the Pareto Front Directly
 

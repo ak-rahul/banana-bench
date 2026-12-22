@@ -366,3 +366,156 @@ class TestDTLZCli:
         data = json.loads(result.stdout)
         assert data["scalable_objectives"] is True
         assert data["k"] == 20
+
+
+class TestWFGCli:
+    @staticmethod
+    def _optimal_values(n, k):
+        # Positions at the middle of their range, distance variables at 0.35 * 2i.
+        return [repr((0.5 if i <= k else 0.35) * 2 * i) for i in range(1, n + 1)]
+
+    def test_evaluate_wfg4_on_its_front(self):
+        result = run_cli(
+            "--function",
+            "wfg4",
+            "--suite",
+            "multiobjective",
+            "--values",
+            *self._optimal_values(24, 4),
+        )
+        assert result.returncode == 0, result.stderr
+        objectives = json.loads(result.stdout)["result"]["objectives"]
+        assert len(objectives) == 3
+        assert sum((f / (2 * m)) ** 2 for m, f in enumerate(objectives, 1)) == pytest.approx(1.0)
+
+    def test_objectives_flag_sets_m(self):
+        result = run_cli(
+            "--function",
+            "wfg6",
+            "--suite",
+            "multiobjective",
+            "--objectives",
+            "4",
+            "--values",
+            *self._optimal_values(26, 6),
+        )
+        assert result.returncode == 0, result.stderr
+        assert len(json.loads(result.stdout)["result"]["objectives"]) == 4
+
+    def test_invalid_configuration_fails_gracefully(self):
+        # WFG2 needs an even number of distance variables.
+        result = run_cli("--function", "wfg2", "--suite", "multiobjective", "--values", *["1"] * 23)
+        assert result.returncode != 0
+        assert "Traceback" not in result.stderr
+
+    def test_metadata_reports_k_and_l(self):
+        result = run_cli("--metadata", "wfg9", "--suite", "multiobjective")
+        data = json.loads(result.stdout)
+        assert data["scalable_objectives"] is True
+        assert (data["k"], data["l"]) == (4, 20)
+        assert data["bounds"][2] == [0.0, 6.0]
+
+    def test_info_and_list(self):
+        info = run_cli("--info", "wfg1", "--suite", "multiobjective")
+        assert info.returncode == 0, info.stderr
+        assert "multiobjective / WFG" in info.stdout
+        assert "[0, 2i]" in info.stdout
+        listing = run_cli("--list", "--suite", "multiobjective")
+        assert "wfg9" in listing.stdout and "dim = k + 20" in listing.stdout
+
+
+class TestProvenanceInfo:
+    def test_scalar_info_shows_provenance(self):
+        result = run_cli("--info", "michalewicz")
+        assert result.returncode == 0, result.stderr
+        assert "Provenance:" in result.stdout
+        assert "Minimum status: certified" in result.stdout
+        assert "Vanaret" in result.stdout
+
+    @pytest.mark.parametrize(
+        "name,suite",
+        [("g01", "constrained"), ("spring_design", "engineering"), ("wfg3", "multiobjective")],
+    )
+    def test_other_suites_show_provenance(self, name, suite):
+        result = run_cli("--info", name, "--suite", suite)
+        assert result.returncode == 0, result.stderr
+        assert "Provenance:" in result.stdout
+        assert "Source:" in result.stdout
+
+    def test_unregistered_scalar_function_has_no_provenance_block(self):
+        # The spelling alias is importable but not registered in BENCHMARK_SUITE.
+        result = run_cli("--info", "freudenstein_roth")
+        assert result.returncode == 0, result.stderr
+        assert "Provenance:" not in result.stdout
+
+
+class TestAuditCli:
+    def test_audit_passes_and_exits_zero(self):
+        result = run_cli("--audit", "rastrigin", "--samples", "200")
+        assert result.returncode == 0, result.stderr
+        assert "Audit of rastrigin" in result.stdout
+        assert "PASSED" in result.stdout
+
+    def test_audit_writes_json_report(self, tmp_path):
+        out = tmp_path / "audit.json"
+        result = run_cli(
+            "--audit", "g06", "--suite", "constrained", "--samples", "100", "--output", str(out)
+        )
+        assert result.returncode == 0, result.stderr
+        report = json.loads(out.read_text(encoding="utf-8"))
+        assert report["problem"] == "g06" and report["passed"] is True
+        assert {c["name"] for c in report["checks"]} >= {"evaluate", "minimum_value"}
+
+    def test_audit_multiobjective_with_objectives(self):
+        result = run_cli(
+            "--audit", "dtlz2", "--suite", "multiobjective", "--objectives", "4", "--samples", "100"
+        )
+        assert result.returncode == 0, result.stderr
+        assert "dim=13" in result.stdout
+
+    def test_audit_is_reproducible_with_seed(self):
+        first = run_cli("--audit", "ackley", "--samples", "50", "--seed", "3")
+        second = run_cli("--audit", "ackley", "--samples", "50", "--seed", "3")
+        assert first.stdout == second.stdout
+
+    def test_unknown_name_fails_gracefully(self):
+        result = run_cli("--audit", "not_a_function")
+        assert result.returncode == 1
+        assert "cannot audit" in result.stderr
+        assert "Traceback" not in result.stderr
+
+    def test_audit_finds_the_suite_itself(self):
+        result = run_cli("--audit", "g06", "--samples", "100")
+        assert result.returncode == 0, result.stderr
+        assert "Audit of g06 (constrained" in result.stdout
+
+    def test_audit_objectives_without_suite(self):
+        result = run_cli("--audit", "wfg4", "--objectives", "4", "--samples", "100")
+        assert result.returncode == 0, result.stderr
+        assert "multiobjective" in result.stdout
+
+    def test_explicit_suite_still_restricts_the_lookup(self):
+        result = run_cli("--audit", "g06", "--suite", "scalar")
+        assert result.returncode == 1
+        assert "in the scalar suite" in result.stderr
+
+    def test_objectives_on_a_scalar_problem_fail_gracefully(self):
+        result = run_cli("--audit", "rastrigin", "--objectives", "3")
+        assert result.returncode == 1
+        assert "multi-objective problems only" in result.stderr
+        assert "Traceback" not in result.stderr
+
+    def test_objectives_still_need_suite_outside_audit(self):
+        result = run_cli("--function", "sphere", "--values", "1", "2", "--objectives", "3")
+        assert result.returncode == 1
+        assert "--objectives requires --suite multiobjective" in result.stderr
+
+    def test_audit_cannot_be_combined(self):
+        result = run_cli("--audit", "ackley", "--info", "ackley")
+        assert result.returncode == 1
+        assert "cannot be combined" in result.stderr
+
+    def test_negative_samples_rejected(self):
+        result = run_cli("--audit", "ackley", "--samples", "-1")
+        assert result.returncode == 1
+        assert "non-negative" in result.stderr

@@ -26,7 +26,7 @@ Total functions: 74
 | [easom](#easom) | 2D | [-100, 100]^n | -1 |
 | [eggholder](#eggholder) | 2D | [-512, 512]^n | -959.641 |
 | [exp2](#exp2) | 2D | [0, 20]^n | 0 |
-| [gear](#gear) | 4D | [12, 60]^n | 2.7e-12 |
+| [gear](#gear) | 4D | [12, 60]^n | 2.70086e-12 |
 | [goldstein_price](#goldstein_price) | 2D | [-2, 2]^n | 3 |
 | [griewank](#griewank) | 10D | [-600, 600]^n | 0 |
 | [hansen](#hansen) | 2D | [-10, 10]^n | -176.542 |
@@ -496,7 +496,7 @@ print(f'result: {result}')
 ### gear
 
 **Default Dimension:** 4
-**Known Minimum:** 2.7e-12
+**Known Minimum:** 2.70086e-12
 **Optimal Point:** `x = [16, 19, 43, 49]`
 
 #### Description
@@ -2599,7 +2599,7 @@ Total functions: 4
 | [spring_design](#spring_design) | 3D | 4 | 0 | 0.012665 |
 | [pressure_vessel](#pressure_vessel) | 4D | 4 | 0 | 6059.71 |
 | [welded_beam](#welded_beam) | 4D | 7 | 0 | 1.72485 |
-| [gear_train](#gear_train) | 4D | 0 | 0 | 2.7e-12 |
+| [gear_train](#gear_train) | 4D | 0 | 0 | 2.70086e-12 |
 
 ### spring_design
 
@@ -2715,7 +2715,7 @@ objective, inequality_violations, equality_violations = engineering.welded_beam(
 
 **Dimension:** 4
 **Constraints:** 0 inequality, 0 equality
-**Known Minimum:** 2.7e-12
+**Known Minimum:** 2.70086e-12
 
 #### Description
 Gear Train Design.
@@ -3042,6 +3042,256 @@ import numpy as np
 
 x = np.full(22, 0.5)
 f = mo.dtlz7(x, n_objectives=3)  # 3 objectives
+```
+
+---
+
+## Many-Objective Suite (WFG)
+
+The WFG toolkit problems (`wfg1`-`wfg9`; Huband, Hingston, Barone & While 2006) scale to any number of objectives M: each function takes `n_objectives` (default 3) and `k` position parameters (default 4 for M = 2, else 2(M - 1)); the remaining `l = n - k` variables are distance parameters, and variable i ranges over [0, 2i]. Generated from `multiobjective.WFG_SUITE`; every formula was cross-checked against pymoo. WFG3's front is degenerate by design, but its true front also has a non-degenerate part (Ishibuchi, Masuda & Nojima 2016); `get_pareto_front` returns the degenerate part. See `bananabench.multiobjective`.
+
+Total functions: 9
+
+| Function | Default Dim (M = 3) | Properties |
+|----------|---------------------|------------|
+| [wfg1](#wfg1) | 24D | multi-objective, continuous, scalable, scalable-objectives, separable, unimodal, biased, convex-front, mixed-front |
+| [wfg2](#wfg2) | 24D | multi-objective, continuous, scalable, scalable-objectives, non-separable, multimodal, convex-front, disconnected-front |
+| [wfg3](#wfg3) | 24D | multi-objective, continuous, scalable, scalable-objectives, non-separable, unimodal, linear-front, degenerate-front |
+| [wfg4](#wfg4) | 24D | multi-objective, continuous, scalable, scalable-objectives, separable, multimodal, concave-front |
+| [wfg5](#wfg5) | 24D | multi-objective, continuous, scalable, scalable-objectives, separable, deceptive, concave-front |
+| [wfg6](#wfg6) | 24D | multi-objective, continuous, scalable, scalable-objectives, non-separable, unimodal, concave-front |
+| [wfg7](#wfg7) | 24D | multi-objective, continuous, scalable, scalable-objectives, separable, unimodal, biased, concave-front |
+| [wfg8](#wfg8) | 24D | multi-objective, continuous, scalable, scalable-objectives, non-separable, unimodal, biased, concave-front |
+| [wfg9](#wfg9) | 24D | multi-objective, continuous, scalable, scalable-objectives, non-separable, multimodal, deceptive, biased, concave-front |
+
+### wfg1
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, separable, unimodal, biased, convex-front, mixed-front
+
+#### Description
+WFG1 (Huband et al. 2006): separable, unimodal, with a flat region and polynomial
+bias; convex front with a mixed (convex/concave) last objective.
+
+``x_i in [0, 2i]``; the first ``k`` variables are position parameters (default
+``wfg_default_k(n_objectives)``), the remaining ``l = n - k`` distance parameters.
+Pareto-optimal when every distance parameter equals ``0.35 * 2i``. The polynomial bias
+``y^0.02`` makes WFG1 extremely sensitive there: a normalised distance parameter
+1e-16 away from 0.35 already lifts the objectives by about 0.07.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg1(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg1", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg2
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, non-separable, multimodal, convex-front, disconnected-front
+
+#### Description
+WFG2 (Huband et al. 2006): non-separable; convex, disconnected front.
+
+``l = n - k`` must be even. Pareto-optimal when every distance parameter equals
+``0.35 * 2i``.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg2(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg2", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg3
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, non-separable, unimodal, linear-front, degenerate-front
+
+#### Description
+WFG3 (Huband et al. 2006): non-separable, unimodal; linear front, designed to be
+degenerate (a line segment) for three or more objectives through the degeneracy
+constants ``A = (1, 0, ..., 0)``. Ishibuchi, Masuda & Nojima (2016) showed the true
+front also has a non-degenerate part; ``get_pareto_front`` returns the line segment,
+which is Pareto-optimal but only part of the front.
+
+``l = n - k`` must be even. Pareto-optimal when every distance parameter equals
+``0.35 * 2i``.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg3(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg3", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg4
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, separable, multimodal, concave-front
+
+#### Description
+WFG4 (Huband et al. 2006): separable, highly multimodal; concave front.
+
+Pareto-optimal when every distance parameter equals ``0.35 * 2i``.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg4(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg4", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg5
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, separable, deceptive, concave-front
+
+#### Description
+WFG5 (Huband et al. 2006): separable, deceptive; concave front.
+
+Pareto-optimal when every distance parameter equals ``0.35 * 2i``.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg5(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg5", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg6
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, non-separable, unimodal, concave-front
+
+#### Description
+WFG6 (Huband et al. 2006): non-separable, unimodal; concave front.
+
+Pareto-optimal when every distance parameter equals ``0.35 * 2i``.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg6(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg6", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg7
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, separable, unimodal, biased, concave-front
+
+#### Description
+WFG7 (Huband et al. 2006): separable, unimodal, with parameter-dependent bias on the
+position parameters; concave front.
+
+Pareto-optimal when every distance parameter equals ``0.35 * 2i``.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg7(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg7", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg8
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, non-separable, unimodal, biased, concave-front
+
+#### Description
+WFG8 (Huband et al. 2006): non-separable, unimodal, with parameter-dependent bias on the
+distance parameters; concave front.
+
+The optimal distance values depend on all earlier variables; ``wfg_optimal_solution``
+builds them.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg8(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg8", np.full(4, 0.5))  # on the front
+```
+
+---
+
+### wfg9
+
+**Default Dimension:** 24 (k + l, k = 4, l = 20)
+**Objectives:** 3 by default (any M >= 2)
+**Bounds:** variable i in [0, 2i]
+**Properties:** multi-objective, continuous, scalable, scalable-objectives, non-separable, multimodal, deceptive, biased, concave-front
+
+#### Description
+WFG9 (Huband et al. 2006): non-separable, multimodal and deceptive, with
+parameter-dependent bias; concave front.
+
+The optimal distance values depend on all later variables; ``wfg_optimal_solution``
+builds them.
+
+#### Code Example
+```python
+from bananabench import multiobjective as mo
+import numpy as np
+
+x = np.full(24, 0.5) * 2 * np.arange(1, 25)
+f = mo.wfg9(x, n_objectives=3)  # 3 objectives
+z = mo.wfg_optimal_solution("wfg9", np.full(4, 0.5))  # on the front
 ```
 
 ---

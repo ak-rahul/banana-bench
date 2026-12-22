@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "banana-bench"
-version = "0.4.0"
+version = "0.5.0"
 description = "A collection of 70+ standard mathematical benchmark functions for testing and evaluating optimization algorithms."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -113,7 +113,7 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I"]
+select = ["E", "W", "F", "I", "UP006", "UP007", "UP035", "UP045"]
 ignore = ["E203", "E501", "F541", "E722", "E731"]
 
 [tool.ruff.lint.per-file-ignores]

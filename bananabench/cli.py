@@ -3,14 +3,17 @@ Command-line interface for the banana-bench package.
 
 Provides utilities to evaluate benchmark functions from the command line,
 supporting single evaluations, batch processing from CSV files (with parallel
-support via --jobs), function introspection, and metadata queries.
+support via --jobs), function introspection (--info also prints each registered
+problem's provenance), metadata queries, and --audit, which runs
+bananabench.audit.audit_problem on a registered problem and exits non-zero if a
+check fails.
 
 --suite selects which registry a function name is resolved against:
 'scalar' (default, functions.py/BENCHMARK_SUITE -- unchanged from prior
 versions, so existing invocations keep working exactly as before),
 'constrained' (g_suite.G_SUITE, g01-g24), 'multiobjective'
-(multiobjective.MO_SUITE: zdt1-zdt4, zdt6 and dtlz1-dtlz7; --objectives sets M for
-DTLZ), or 'engineering'
+(multiobjective.MO_SUITE: zdt1-zdt4, zdt6, dtlz1-dtlz7 and wfg1-wfg9; --objectives
+sets M for DTLZ and WFG), or 'engineering'
 (engineering.ENGINEERING_SUITE, the classic design problems). 'engineering'
 shares 'constrained''s result shape (objective + inequality/equality
 violation arrays), since both follow the same convention; 'multiobjective'
@@ -106,7 +109,8 @@ def get_available_functions():
 
 def _get_suite_function(suite, name, n_objectives=None):
     """Resolve a function name against the chosen suite's registry; None if not found.
-    For DTLZ problems, ``n_objectives`` (default 3) is bound into the returned function."""
+    For DTLZ and WFG problems, ``n_objectives`` (default 3) is bound into the returned
+    function."""
     if suite == "constrained":
         entry = g_suite.G_SUITE.get(name)
         return entry["function"] if entry else None
@@ -232,17 +236,18 @@ def _print_engineering_list():
 
 
 def _print_multiobjective_list():
-    _print_list_header("Available Multi-Objective Functions (ZDT and DTLZ suites)")
+    _print_list_header("Available Multi-Objective Functions (ZDT, DTLZ and WFG suites)")
     print(f"{'Function':<10} | {'Dim':>3} | {'Objectives':>10} | Notes")
     print("-" * 80)
 
     for name in mo.get_mo_function_list():
         entry = mo.MO_SUITE[name]
-        note = (
-            f"any M >= 2 via --objectives; dim = M + {entry['k'] - 1}"
-            if name in mo.DTLZ_SUITE
-            else "bi-objective"
-        )
+        if name in mo.DTLZ_SUITE:
+            note = f"any M >= 2 via --objectives; dim = M + {entry['k'] - 1}"
+        elif name in mo.WFG_SUITE:
+            note = f"any M >= 2 via --objectives; dim = k + {mo.WFG_DEFAULT_L}"
+        else:
+            note = "bi-objective"
         print(f"{name:<10} | {entry['default_dim']:3d} | {entry['n_objectives']:10d} | {note}")
 
     _print_list_footer()
@@ -294,6 +299,7 @@ def _print_scalar_info(func_name):
     else:
         print("Metadata: Not available")
 
+    _print_provenance(func_name, "scalar")
     print("=" * 80)
 
 
@@ -321,6 +327,7 @@ def _print_constrained_info(func_name):
     print(f"  Inequality constraints: {entry['n_inequality']}")
     print(f"  Equality constraints:   {entry['n_equality']}")
     print(f"  Known minimum:          {entry['known_minimum']}")
+    _print_provenance(func_name, "constrained")
     print("=" * 80)
 
 
@@ -348,6 +355,7 @@ def _print_engineering_info(func_name):
     print(f"  Inequality constraints: {entry['n_inequality']}")
     print(f"  Equality constraints:   {entry['n_equality']}")
     print(f"  Known minimum:          {entry['known_minimum']}")
+    _print_provenance(func_name, "engineering")
     print("=" * 80)
 
 
@@ -360,7 +368,10 @@ def _print_multiobjective_info(func_name):
         sys.exit(1)
 
     entry = mo.MO_SUITE[func_name]
-    family = "DTLZ" if func_name in mo.DTLZ_SUITE else "ZDT"
+    if func_name in mo.WFG_SUITE:
+        family = "WFG"
+    else:
+        family = "DTLZ" if func_name in mo.DTLZ_SUITE else "ZDT"
     doc = inspect.getdoc(entry["function"])
 
     print("=" * 80)
@@ -377,12 +388,68 @@ def _print_multiobjective_info(func_name):
     if func_name in mo.DTLZ_SUITE:
         print(f"  Objectives:         {objectives} by default (any M >= 2, --objectives)")
         print(f"  Distance vars (k):  {entry['k']}  (dimension = M + k - 1)")
+    elif func_name in mo.WFG_SUITE:
+        print(f"  Objectives:         {objectives} by default (any M >= 2, --objectives)")
+        print(
+            "  Position vars (k):  4 for M = 2, else 2(M - 1); distance vars (l): "
+            f"{mo.WFG_DEFAULT_L}"
+        )
     else:
         print(f"  Objectives:         {objectives}")
-    bounds = "[0, 1]^n" if func_name in mo.DTLZ_SUITE else mo.get_mo_bounds(func_name)
+    if func_name in mo.DTLZ_SUITE:
+        bounds = "[0, 1]^n"
+    elif func_name in mo.WFG_SUITE:
+        bounds = "[0, 2i] for variable i = 1..n"
+    else:
+        bounds = mo.get_mo_bounds(func_name)
     print(f"  Bounds:             {bounds}")
     print(f"  Properties:         {', '.join(entry['properties'])}")
+    _print_provenance(func_name, "multiobjective")
     print("=" * 80)
+
+
+def _provenance_of(func_name, suite):
+    """The registered problem's provenance record, or None if the name has none."""
+    from bananabench.problems import get_problem
+
+    try:
+        return get_problem(func_name, suite=suite).provenance
+    except (KeyError, ValueError):
+        return None
+
+
+def _print_provenance(func_name, suite):
+    provenance = _provenance_of(func_name, suite)
+    if provenance is None:
+        return
+    print("Provenance:")
+    print(f"  Minimum status: {provenance.minimum_status}")
+    for source in provenance.sources:
+        print(f"  Source:         {source}")
+    for check in provenance.cross_checks:
+        print(f"  Cross-check:    {check}")
+    if provenance.notes:
+        print(f"  Notes:          {provenance.notes}")
+
+
+def run_audit(func_name, suite=None, n_objectives=None, n_samples=2000, seed=0):
+    """
+    Audit a registered problem with :func:`bananabench.audit.audit_problem` and return
+    the report. With ``suite=None`` the problem is looked up in every registry, as
+    :func:`bananabench.problems.get_problem` does. Exits with an error message if the
+    name does not resolve.
+    """
+    from bananabench.audit import audit_problem
+    from bananabench.problems import get_problem
+
+    try:
+        problem = get_problem(func_name, suite=suite, n_objectives=n_objectives)
+    except (KeyError, TypeError, ValueError) as error:
+        message = error.args[0] if error.args else str(error)
+        where = "" if suite is None else f" in the {suite} suite"
+        print(f"Error: cannot audit '{func_name}'{where}: {message}", file=sys.stderr)
+        sys.exit(1)
+    return audit_problem(problem, n_samples=n_samples, seed=seed)
 
 
 def print_metadata(func_name, suite="scalar"):
@@ -437,12 +504,15 @@ def print_metadata(func_name, suite="scalar"):
             "suite": "multiobjective",
             "default_dimension": entry["default_dim"],
             "n_objectives": entry["n_objectives"],
-            "scalable_objectives": func_name in mo.DTLZ_SUITE,
+            "scalable_objectives": func_name in mo.SCALABLE_OBJECTIVE_SUITE,
             "bounds": mo.get_mo_bounds(func_name),
             "properties": entry["properties"],
         }
         if func_name in mo.DTLZ_SUITE:
             metadata_dict["k"] = entry["k"]
+        elif func_name in mo.WFG_SUITE:
+            metadata_dict["k"] = mo.wfg_default_k(entry["n_objectives"])
+            metadata_dict["l"] = mo.WFG_DEFAULT_L
     else:
         if func_name not in BENCHMARK_SUITE:
             print(f"Error: No metadata available for function '{func_name}'.", file=sys.stderr)
@@ -576,6 +646,8 @@ def main():
             "  banana-bench --function zdt1 --suite multiobjective --values 0.5 0 0\n"
             "  banana-bench --function dtlz2 --suite multiobjective --objectives 3 "
             "--values 0.5 0.5 0.5 0.5\n"
+            "  banana-bench --audit rastrigin\n"
+            "  banana-bench --audit wfg4 --objectives 4\n"
         ),
     )
 
@@ -586,12 +658,13 @@ def main():
     parser.add_argument(
         "--suite",
         choices=SUITE_CHOICES,
-        default="scalar",
+        default=None,
         help=(
             "Which function registry to use (default: scalar). 'constrained' resolves against "
             "g_suite (g01-g24); 'engineering' resolves against the classic design suite "
             "(spring_design, pressure_vessel, welded_beam, gear_train); 'multiobjective' "
-            "resolves against the ZDT (zdt1-zdt4, zdt6) and DTLZ (dtlz1-dtlz7) suites."
+            "resolves against the ZDT (zdt1-zdt4, zdt6), DTLZ (dtlz1-dtlz7) and WFG "
+            "(wfg1-wfg9) suites."
         ),
     )
     parser.add_argument(
@@ -599,7 +672,7 @@ def main():
         metavar="M",
         type=int,
         help=(
-            "Number of objectives for DTLZ problems (default 3; any M >= 2). "
+            "Number of objectives for DTLZ and WFG problems (default 3; any M >= 2). "
             "Only valid with --suite multiobjective."
         ),
     )
@@ -612,6 +685,26 @@ def main():
         "--metadata",
         metavar="FUNCTION",
         help="Show only metadata for the specified function (JSON format)",
+    )
+    parser.add_argument(
+        "--audit",
+        metavar="FUNCTION",
+        help=(
+            "Run the correctness audit (optimum inside the bounds, f(x*) against the known "
+            "minimum, no sampled point beating it) on a registered function. Exits with "
+            "status 1 if a check fails; with --output, also writes the report as JSON. "
+            "The function is looked up in every suite unless --suite is given."
+        ),
+    )
+    parser.add_argument(
+        "--samples",
+        metavar="N",
+        type=int,
+        default=2000,
+        help="Uniform samples for --audit, on top of box corners and face centres (default 2000)",
+    )
+    parser.add_argument(
+        "--seed", metavar="S", type=int, default=0, help="Seed for --audit's samples (default 0)"
     )
     parser.add_argument("--function", metavar="FUNCTION", help="Name of the function to evaluate")
     parser.add_argument(
@@ -636,9 +729,44 @@ def main():
 
     args = parser.parse_args()
 
-    if args.objectives is not None and args.suite != "multiobjective":
+    # --audit resolves a name in every suite when --suite isn't given; every other
+    # option defaults to the scalar suite.
+    audit_suite = args.suite
+    if args.suite is None:
+        args.suite = "scalar"
+
+    if (
+        args.objectives is not None
+        and args.suite != "multiobjective"
+        and not (args.audit is not None and audit_suite is None)
+    ):
         print("Error: --objectives requires --suite multiobjective.", file=sys.stderr)
         sys.exit(1)
+
+    # Handle --audit
+    if args.audit is not None:
+        if args.list or args.info or args.metadata or args.function or args.values or args.input:
+            print("Error: --audit cannot be combined with other options.", file=sys.stderr)
+            sys.exit(1)
+        if args.samples < 0:
+            print("Error: --samples must be non-negative.", file=sys.stderr)
+            sys.exit(1)
+        report = run_audit(
+            args.audit,
+            suite=audit_suite,
+            n_objectives=args.objectives,
+            n_samples=args.samples,
+            seed=args.seed,
+        )
+        print(report)
+        if args.output:
+            try:
+                with open(args.output, "w", encoding="utf-8") as f:
+                    json.dump(report.to_dict(), f, indent=2)
+            except OSError as e:
+                print(f"Error writing output file '{args.output}': {e}", file=sys.stderr)
+                sys.exit(1)
+        sys.exit(0 if report.passed else 1)
 
     # Handle --list
     if args.list:

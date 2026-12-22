@@ -5,7 +5,7 @@ This module provides utilities to estimate gradients and Hessians
 of black-box benchmark functions using finite differences.
 """
 
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 
