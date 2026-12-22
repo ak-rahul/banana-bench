@@ -12,7 +12,7 @@ functionality from that history carries forward unchanged.
 
 ## [Unreleased]
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-22
 
 ### Added
 - New `bananabench.problems` module: one interface for every problem. `Problem` is a
@@ -115,11 +115,13 @@ functionality from that history carries forward unchanged.
   minimum instead of raising `KeyError`.
 - `get_mo_n_objectives` rejects a non-integer or smaller-than-2 `n_objectives` for
   the scalable suites.
-- WFG variables are normalised as `0.35 + (z - 0.35 * 2i) / 2i`, which equals the
-  paper's `z / 2i` up to rounding but is exactly 0.35 at the documented optimum.
-  With plain division (as in pymoo) WFG1's front is out of reach in floating
-  point at the default sizes: its `y^0.02` bias turns a one-ulp miss into an
-  objective error of about 0.07.
+- Within 1e-6 of 0.35, WFG variables are normalised as
+  `0.35 + (z - 0.35 * 2i) / 2i`, which equals the paper's `z / 2i` up to rounding
+  but is exactly 0.35 at the documented optimum. With plain division (as in
+  pymoo) WFG1's front is out of reach in floating point at the default sizes: its
+  `y^0.02` bias turns a one-ulp miss into an objective error of about 0.07.
+  Everywhere else it is plain division, which keeps tiny values exact, as WFG8's
+  optimum at the all-zero position needs.
 - Type hints use built-in generics and `X | None` throughout (ruff `UP` rules now
   enforced).
 
